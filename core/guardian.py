@@ -1,5 +1,5 @@
 """Independent fail-closed checks for synthetic unit-step research."""
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from .ledger import units
 
 def stop_reason(balance, start, cap, peak, events):
@@ -10,15 +10,19 @@ def stop_reason(balance, start, cap, peak, events):
         return "event_limit"
     if balance < 1:
         return "insufficient_balance"
-    if balance-1 < start-cap:
-        return "capital_loss_limit"
-    if peak-balance+1 > cap:
-        return "peak_drawdown_limit"
+    with localcontext() as ctx:
+        ctx.prec = 40
+        if balance-1 < start-cap:
+            return "capital_loss_limit"
+        if peak-balance+1 > cap:
+            return "peak_drawdown_limit"
     return None
 
 def allow_event(balance, start, cap, peak, events):
     return stop_reason(balance, start, cap, peak, events) is None
 
 def reconcile(before, after, won):
-    if type(won) is not bool or units(after)!=units(before)+(Decimal(1) if won else Decimal(-1)):
-        raise ValueError("Synthetic ledger reconciliation failed")
+    with localcontext() as ctx:
+        ctx.prec = 40
+        if type(won) is not bool or units(after)!=units(before)+(Decimal(1) if won else Decimal(-1)):
+            raise ValueError("Synthetic ledger reconciliation failed")

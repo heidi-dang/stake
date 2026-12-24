@@ -1,4 +1,4 @@
-"""Local CLI-only persistence for fixed offline RNG research."""
+"""Local persistence for fixed offline RNG research."""
 import argparse
 import hashlib
 import json
@@ -30,6 +30,9 @@ class ResearchStore:
         payload = canonical(result)
         key = digest(payload)
         with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM rng_experiments WHERE id=?", (key,)).fetchone() and db.execute("SELECT COUNT(*) FROM rng_experiments").fetchone()[0] >= 10000:
+                raise ValueError("Research record limit reached")
             db.execute("INSERT OR IGNORE INTO rng_experiments(id,payload) VALUES (?,?)",
                        (key,payload))
         return key
