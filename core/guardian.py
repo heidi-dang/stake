@@ -4,7 +4,7 @@ from .ledger import units
 
 def allow_event(balance, start, cap, peak, events):
     balance,start,cap,peak=map(units,(balance,start,cap,peak))
-    if type(events) is not int or not 0<=events<=10000 or not 0<cap<=start or peak<balance:
+    if type(events) is not int or not 0<=events<=10000 or not 0<cap<=start or peak<max(balance,start):
         raise ValueError("Invalid research state")
     return events<10000 and balance>=1 and balance-1>=start-cap and peak-balance+1<=cap
 

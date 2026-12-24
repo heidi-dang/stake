@@ -42,7 +42,8 @@ def run_simulation_internal(data, engine_class=None):
         if balance <= start - cap:
             reason = "loss_or_balance_limit"
             break
-    curve.append({"time": wins + losses, "value": str(balance)})
+    if curve[-1]["time"] != wins + losses:
+        curve.append({"time": wins + losses, "value": str(balance)})
     return {"mode": "synthetic_offline", "unit": "VU", "seed": seed,
             "starting_balance": str(start), "final_balance": str(balance),
             "wins": wins, "losses": losses, "peak_balance": str(peak),

@@ -1,6 +1,6 @@
 """Fixed offline loss-risk study. No strategy selection or financial execution."""
 from collections import Counter
-from statistics import mean, pvariance
+from statistics import mean, pvariance, stdev
 from math import sqrt
 from .simulator import run_simulation_internal
 from .risk_intelligence import diagnostics
@@ -20,6 +20,10 @@ def report():
     half = z*sqrt(p*(1-p)/n+z*z/(4*n*n))/d
     return dict(mode="synthetic_offline", unit="VU", replications=n,
         mean_loss=mean(losses), loss_variance=pvariance(losses),
+        mean_loss_standard_error=stdev(losses)/sqrt(n),
+        mean_loss_interval_approx95_vu=[mean(losses)-1.984*stdev(losses)/sqrt(n), mean(losses)+1.984*stdev(losses)/sqrt(n)],
+        peak_drawdown_cap_violations=sum(float(r['worst_drawdown_vu'])>10 for r in runs),
+        sampling_note='Fixed reproducible seeds; intervals are approximate model-based uncertainty, not live forecasts.',
         mean_nominal_expected_loss=mean(events)*0.01,
         mean_peak_drawdown=mean(float(r["worst_drawdown_vu"]) for r in runs),
         loss_limit_stop_fraction=p, stop_interval_wilson_95=[min(p,max(0,center-half)),max(p,min(1,center+half))],
