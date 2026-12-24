@@ -1,121 +1,50 @@
-import os
+"""Bounded educational loss-risk experiment, not a betting strategy runner."""
 import random
-import hashlib
-import logging
-from .utils import stake_derive_roll
+from decimal import Decimal
+from .ledger import units, settle
+from .guardian import allow_event, reconcile
 
-logger = logging.getLogger("GorkSimulator")
-
-def run_simulation_internal(data, engine_class):
-    strat = data.get('strategy', 'the_gork')
-    start_bal = float(data.get('starting_balance', 1000.0))
-    bets_to_sim = int(data.get('bets_to_simulate', 10000))
-    
-    # Simulation specific state
-    sim_state = {
-        'config': data.copy(),
-        'strategy': strat,
-        'balance': {'available': start_bal, 'currency': 'usd'},
-        'prices': {'usd': 1.0, 'btc': 1.0, 'eth': 1.0, 'ltc': 1.0},
-        'daily_start_balance': start_bal,
-        'daily_start_time': 0,
-        'peak_balance': start_bal,
-        'current_win_streak': 0,
-        'current_lose_streak': 0,
-        'recent_outcomes': [],
-        'roll_history': [],
-        'chart_data': []
-    }
-    
-    engine = engine_class(sim_state)
-    
-    sim_bal = start_bal
-    sim_peak = start_bal
-    sim_worst_dd = 0.0
-    sim_wagered = 0.0
-    wins = 0
-    losses = 0
-    cb_hits = 0
-    equity_curve = []
-    sim_bet_count = 0
-    snapshot_every = max(1, bets_to_sim // 300)
-    
-    sim_nonce = 0
-    sim_server_seed = hashlib.sha256(os.urandom(32)).hexdigest()
-    sim_client_seed = f"sim-{random.randint(100000,999999)}"
-    
-    for _ in range(bets_to_sim):
-        if sim_bal <= max(data.get('min_bet_floor', 0.000001) * 2, 0.000001):
+def run_simulation_internal(data, engine_class=None):
+    allowed = {"starting_balance", "bets_to_simulate", "seed", "loss_cap"}
+    if not isinstance(data, dict) or set(data) - allowed:
+        raise ValueError("Unsupported simulation parameters")
+    start = units(data.get("starting_balance", 100))
+    cap = units(data.get("loss_cap", 10))
+    count = data.get("bets_to_simulate", 100)
+    seed = data.get("seed", 0)
+    if type(count) is not int or not 1 <= count <= 10000:
+        raise ValueError("Invalid event count")
+    if type(seed) is not int or not 0 <= seed < 2**64:
+        raise ValueError("Invalid seed")
+    if not 0 < cap <= start:
+        raise ValueError("Invalid loss cap")
+    rng = random.Random(seed)
+    balance = peak = start
+    stake = Decimal(1)
+    wins = losses = 0
+    worst = Decimal(0)
+    curve = [{"time": 0, "value": str(start)}]
+    reason = "event_limit"
+    for i in range(count):
+        if not allow_event(balance, start, cap, peak, i):
+            reason = "loss_or_balance_limit"
             break
-            
-        sim_bet_count += 1
-        sim_nonce += 1
-        
-        if sim_bet_count % 500 == 0:
-            sim_server_seed = hashlib.sha256(os.urandom(32)).hexdigest()
-            sim_nonce = 1
-            
-        if sim_bet_count % snapshot_every == 0:
-            equity_curve.append({'time': sim_bet_count, 'value': round(sim_bal, 8), 'pnl': round(sim_bal - start_bal, 8)})
-            
-        # Strategy Execution
-        sim_state['balance']['available'] = sim_bal
-        bet, condition, target = engine.calculate_bet(strat, sim_bal)
-        
-        bet = min(bet, sim_bal)
-        if bet < data.get('min_bet_floor', 0.000001): bet = data.get('min_bet_floor', 0.000001)
-        
-        sim_wagered += bet
-        sim_bal -= bet
-        
-        roll = stake_derive_roll(sim_server_seed, sim_client_seed, sim_nonce)
-        won = roll > target if condition == "over" else roll < target
-        
-        # Update state for next iteration
-        sim_state['recent_outcomes'].append(won)
-        if len(sim_state['recent_outcomes']) > 20: sim_state['recent_outcomes'].pop(0)
-        sim_state['roll_history'].append(roll)
-        if len(sim_state['roll_history']) > 100: sim_state['roll_history'].pop(0)
-        
-        if won:
-            wins += 1
-        else:
-            losses += 1
-            
-        win_chance = (100.0 - target) if condition == 'over' else target
-        multiplier = (100.0 / win_chance) * 0.99
-        
-        engine.update_state(won, roll, bet, multiplier)
-        sim_bal = sim_state['balance']['available']
-        sim_peak = sim_state['peak_balance']
-        
-        if sim_bal > sim_peak:
-            sim_peak = sim_bal
-            sim_state['peak_balance'] = sim_peak
-            
-        dd_pct = (sim_bal - sim_peak) / sim_peak * 100 if sim_peak > 0 else 0
-        if dd_pct < sim_worst_dd: sim_worst_dd = dd_pct
-        
-        # Check for Session TP/SL (USD-based)
-        tp_usd = data.get(f"{strat}_tp_usd", data.get('session_tp_usd', 10.0))
-        sl_usd = data.get(f"{strat}_sl_usd", data.get('session_sl_usd', -5.0))
-        sess_pnl = sim_bal - sim_state['daily_start_balance']
-        
-        if sess_pnl >= tp_usd or sess_pnl <= sl_usd:
-            cb_hits += 1
-            sim_state['daily_start_balance'] = sim_bal
-            sim_state['current_win_streak'] = 0
-            
-    equity_curve.append({'time': sim_bet_count, 'value': round(sim_bal, 8), 'pnl': round(sim_bal - start_bal, 8)})
-    
-    return {
-        'starting_balance': start_bal,
-        'final_balance': sim_bal,
-        'peak_balance': sim_peak,
-        'worst_drawdown': sim_worst_dd,
-        'total_wagered': sim_wagered,
-        'wins': wins,
-        'losses': losses,
-        'circuit_breakers': cb_hits,
-        'equity_curve': equity_curve
-    }
+        won = rng.randrange(1000) < 495
+        before = balance
+        balance = settle(balance, stake, 2 if won else 0)
+        reconcile(before, balance, won)
+        wins += int(won)
+        losses += int(not won)
+        peak = max(peak, balance)
+        worst = max(worst, peak - balance)
+        if (i + 1) % 100 == 0:
+            curve.append({"time": i + 1, "value": str(balance)})
+        if balance <= start - cap:
+            reason = "loss_or_balance_limit"
+            break
+    curve.append({"time": wins + losses, "value": str(balance)})
+    return {"mode": "synthetic_offline", "unit": "VU", "seed": seed,
+            "starting_balance": str(start), "final_balance": str(balance),
+            "wins": wins, "losses": losses, "peak_balance": str(peak),
+            "worst_drawdown_vu": str(worst), "stop_reason": reason,
+            "nominal_expected_loss_per_event_vu": "0.01", "equity_curve": curve}
