@@ -2,11 +2,22 @@
 from decimal import Decimal
 from .ledger import units
 
-def allow_event(balance, start, cap, peak, events):
+def stop_reason(balance, start, cap, peak, events):
     balance,start,cap,peak=map(units,(balance,start,cap,peak))
-    if type(events) is not int or not 0<=events<=10000 or not 0<cap<=start or peak<balance:
+    if type(events) is not int or not 0<=events<=10000 or not 0<cap<=start or peak<max(balance,start):
         raise ValueError("Invalid research state")
-    return events<10000 and balance>=1 and balance-1>=start-cap and peak-balance+1<=cap
+    if events >= 10000:
+        return "event_limit"
+    if balance < 1:
+        return "insufficient_balance"
+    if balance-1 < start-cap:
+        return "capital_loss_limit"
+    if peak-balance+1 > cap:
+        return "peak_drawdown_limit"
+    return None
+
+def allow_event(balance, start, cap, peak, events):
+    return stop_reason(balance, start, cap, peak, events) is None
 
 def reconcile(before, after, won):
     if type(won) is not bool or units(after)!=units(before)+(Decimal(1) if won else Decimal(-1)):

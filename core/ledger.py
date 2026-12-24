@@ -1,5 +1,5 @@
 """Pure virtual-unit settlement. No external services."""
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 
 def units(value):
     if isinstance(value, bool):
@@ -10,10 +10,14 @@ def units(value):
         raise ValueError("Invalid quantity") from None
     if not result.is_finite() or result < 0 or result > Decimal("1000000000"):
         raise ValueError("Quantity out of range")
+    if result.as_tuple().exponent < -8:
+        raise ValueError("Excess precision")
     return result
 
 def settle(balance, stake, gross_payout):
     balance, stake, gross_payout = map(units, (balance, stake, gross_payout))
     if not 0 < stake <= balance:
         raise ValueError("Stake exceeds available virtual units or is zero")
-    return balance - stake + gross_payout
+    with localcontext() as ctx:
+        ctx.prec = 40
+        return balance - stake + gross_payout

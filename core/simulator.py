@@ -2,7 +2,7 @@
 import random
 from decimal import Decimal
 from .ledger import units, settle
-from .guardian import allow_event, reconcile
+from .guardian import stop_reason, reconcile
 
 def run_simulation_internal(data, engine_class=None):
     allowed = {"starting_balance", "bets_to_simulate", "seed", "loss_cap"}
@@ -26,8 +26,9 @@ def run_simulation_internal(data, engine_class=None):
     curve = [{"time": 0, "value": str(start)}]
     reason = "event_limit"
     for i in range(count):
-        if not allow_event(balance, start, cap, peak, i):
-            reason = "loss_or_balance_limit"
+        blocked = stop_reason(balance, start, cap, peak, i)
+        if blocked:
+            reason = blocked
             break
         won = rng.randrange(1000) < 495
         before = balance
@@ -40,9 +41,10 @@ def run_simulation_internal(data, engine_class=None):
         if (i + 1) % 100 == 0:
             curve.append({"time": i + 1, "value": str(balance)})
         if balance <= start - cap:
-            reason = "loss_or_balance_limit"
+            reason = "capital_loss_limit"
             break
-    curve.append({"time": wins + losses, "value": str(balance)})
+    if curve[-1]["time"] != wins + losses:
+        curve.append({"time": wins + losses, "value": str(balance)})
     return {"mode": "synthetic_offline", "unit": "VU", "seed": seed,
             "starting_balance": str(start), "final_balance": str(balance),
             "wins": wins, "losses": losses, "peak_balance": str(peak),
