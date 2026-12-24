@@ -95,8 +95,8 @@ def exercise(browser, options, mobile=False):
     page.locator("#profile").click()
     expect(page.get_by_role("button",name="Sign out")).to_be_visible()
     page.get_by_role("button",name="Sign out").click()
+    expect(page.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
     assert page.evaluate("sessionStorage.getItem('gork-analysts-tab-v1')") is None
-    expect(page.get_by_role("heading",name="Welcome to GORK.")).to_be_visible()
     assert not errors, errors
     assert not off_origin, off_origin
     context.close()
