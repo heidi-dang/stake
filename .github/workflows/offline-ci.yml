@@ -37,3 +37,14 @@ jobs:
       - run: python -m pip install -r requirements.txt pip-audit
       - run: pip-audit -r requirements.txt
       - run: python -c "from core.research_benchmark import measure; print(measure(100000))"
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt coverage
+      - run: coverage run --branch --source=core,stake_api,the_gork_v2 -m unittest discover -s tests
+      - run: coverage report --show-missing --fail-under=90
