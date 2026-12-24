@@ -37,8 +37,8 @@ class ExperimentStore(ResearchStore):
         return [row[0] for row in rows]
 
     def describe_experiment(self,key):
-        from .research_service import describe
-        return describe(self.get_experiment(key))
+        from .experiment_report import report
+        return report(self.get_experiment(key))
 
     def backup(self,destination):
         from pathlib import Path
