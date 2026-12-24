@@ -1,0 +1,68 @@
+"""Explicitly read-only completed-record preview; no financial operations."""
+import json
+import re
+import ssl
+import time
+import os
+from decimal import Decimal
+from threading import Lock
+from urllib.request import Request, build_opener, HTTPSHandler, HTTPRedirectHandler, ProxyHandler
+from urllib.error import HTTPError, URLError
+
+URL="https://api.stake.com/bet/preview"
+class PreviewError(Exception): pass
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+
+def validate_record(data):
+    try:
+        b=data["bet"]; g=b["game"]
+        if g["active"] is not False: raise ValueError()
+        if not isinstance(g["currency"],str) or not re.fullmatch(r"[a-zA-Z0-9]{1,16}",g["currency"]): raise ValueError()
+        result={"source":"historical_preview","active":False,"currency":g["currency"]}
+        for k in ("amount","payout","payoutMultiplier"):
+            v=g[k]
+            if type(v) not in (int,Decimal): raise ValueError()
+            d=Decimal(v)
+            if not d.is_finite() or d<0 or d>Decimal("1e18"): raise ValueError()
+            result[k]=str(d)
+        result["net"]=str(Decimal(result["payout"])-Decimal(result["amount"]))
+        return result
+    except (KeyError,TypeError,ValueError,ArithmeticError):
+        raise PreviewError("invalid_or_incomplete_record") from None
+
+class HistoricalPreview:
+    def __init__(self):
+        self._lock=Lock()
+        self._next=0
+        self._failures=0
+        self._opener=build_opener(ProxyHandler({}),NoRedirect(),HTTPSHandler(context=ssl.create_default_context()))
+    def preview(self,bet_id):
+        if not isinstance(bet_id,str) or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",bet_id):
+            raise PreviewError("invalid_record_id")
+        token=os.environ.get("GORK_HISTORY_API_TOKEN","")
+        if not token or len(token)>4096 or not token.isascii() or any(ord(c)<33 or ord(c)>126 for c in token):
+            raise PreviewError("credential_unavailable")
+        with self._lock:
+            now=time.monotonic()
+            if now<self._next: raise PreviewError("cooldown")
+            self._next=now+5
+            req=Request(URL,data=json.dumps({"betId":bet_id}).encode(),headers={"x-access-token":token,"Content-Type":"application/json","Accept":"application/json"},method="POST")
+            try:
+                with self._opener.open(req,timeout=8) as response:
+                    if response.status!=200 or response.headers.get_content_type()!="application/json": raise PreviewError("invalid_response")
+                    raw=response.read(65537)
+                    if len(raw)>65536: raise PreviewError("response_too_large")
+                    result=validate_record(json.loads(raw,parse_float=Decimal))
+                self._failures=0
+                return result
+            except HTTPError as e:
+                status=e.code
+                e.close()
+                if status==429: self._next=time.monotonic()+60
+                error={401:"unauthorized",403:"forbidden",404:"not_found",429:"rate_limited"}.get(status,"upstream_error")
+            except (URLError,OSError,ValueError,PreviewError,RecursionError):
+                error="invalid_or_unavailable_response"
+            self._failures+=1
+            if self._failures>=3: self._next=time.monotonic()+300
+            raise PreviewError(error) from None
