@@ -1,7 +1,7 @@
 # GORK offline research edition
 
-Seven-screen mobile and desktop workspace: overview, simulation (Legendary),
-historical fairness, research history, audit centre, settings and local access.
+Eight-screen mobile and desktop workspace: overview, simulation (Legendary),
+historical fairness, research history, audit centre, settings, local access and editable Analysts.
 Real-money execution, legacy routes, external gambling APIs and executable
 strategies are disabled. All statistical research uses bounded synthetic virtual units.
 
@@ -12,7 +12,7 @@ GORK_SESSION_SECRET. Use a private single-process HTTPS deployment (loopback-onl
 development server). The authenticated session is revoked at logout, new login,
 expiry (15 minutes absolute) or process restart. Do not run multiple workers;
 the in-memory session registry and research lock are process-local.
-Research history is temporary browser memory, exported as JSON only by user action.
+Research history is temporary browser memory, exported as JSON only by user action.\nAnalysts drafts and up to 20 versions are stored only in the current tab's sessionStorage,\nrestored after verified local login on reload, and cleared on logout or failed session verification.\nMobile navigation exposes Analysts directly; Research history is available under More.
 There is no gambling credential or external API configuration.
 
 ## Validation

@@ -14,9 +14,9 @@ const kpi=(i,l,v,s)=>'<section class="card span3"><div class="kpi-ico" aria-hidd
 const chart=(id,label)=>'<div class="chart"><canvas id="'+id+'" role="img" aria-label="'+esc(label)+'"></canvas></div>';
 const format=n=>Number(n).toFixed(2), pct=n=>(Number(n)*100).toFixed(1)+"%";
 function notify(msg){$("toast").textContent=msg;$("toast").classList.remove("hidden");clearTimeout(notify.timer);notify.timer=setTimeout(()=>$("toast").classList.add("hidden"),3500)}
-function nav(){const button=(p,m=false)=>'<button type="button" data-nav="'+p[0]+'" class="'+(route===p[0]||(m&&p[0]==="settings"&&["audit","login","analysts"].includes(route))?"active":"")+'" '+(route===p[0]?'aria-current="page"':'')+' '+(!authenticated&&p[0]!=="login"&&p[0]!=="settings"?"disabled":"")+'><span class="navico" aria-hidden="true">'+p[1]+'</span>'+esc(m&&p[0]==="settings"?"More":p[2])+'</button>';
+function nav(){const button=(p,m=false)=>'<button type="button" data-nav="'+p[0]+'" class="'+(route===p[0]||(m&&p[0]==="settings"&&["audit","login","history"].includes(route))?"active":"")+'" '+(route===p[0]?'aria-current="page"':'')+' '+(!authenticated&&p[0]!=="login"&&p[0]!=="settings"?"disabled":"")+'><span class="navico" aria-hidden="true">'+p[1]+'</span>'+esc(m&&p[0]==="settings"?"More":p[2])+'</button>';
  $("desktopnav").innerHTML=pages.map((p,i)=>(i===5?'<div class="navlabel sectiongap">PREFERENCES</div>':"")+button(p)).join("");
- $("mobilenav").innerHTML=[...pages.slice(0,4),pages[5]].map(p=>button(p,true)).join("");
+ $("mobilenav").innerHTML=[pages[0],pages[1],pages[7],pages[2],pages[5]].map(p=>button(p,true)).join("");
  $("crumb").textContent=pages.find(p=>p[0]===route)[2];}
 function setTheme(t,redraw=true){theme=["dark","light","system"].includes(t)?t:"dark";try{localStorage.setItem("gork-theme",theme)}catch{};document.documentElement.dataset.theme=theme==="system"?(media.matches?"dark":"light"):theme;$("themeQuick").textContent=document.documentElement.dataset.theme==="dark"?"☼":"☾";if(redraw)render()}
 function go(p){if(!pages.some(x=>x[0]===p))return;if(!authenticated&&!["login","settings"].includes(p))p="login";route=p;history.replaceState(null,"","#"+p);render();scrollTo(0,0);$("view").focus({preventScroll:true})}
@@ -33,24 +33,40 @@ function audit(){return head("Audit centre","Review the application safety bound
 function settings(){return head("Settings","Personalize the workspace without changing its safety boundaries.")+'<div class="bento">'+card("Appearance",'<p class="muted small">Choose your preferred color scheme.</p><div class="seg sectiongap">'+["light","dark","system"].map(t=>'<button type="button" data-theme-set="'+t+'" class="'+(theme===t?"active":"")+'" aria-pressed="'+(theme===t)+'">'+t[0].toUpperCase()+t.slice(1)+'</button>').join("")+'</div>',6)+card("Offline safety",note("<strong>Non-configurable.</strong> Real-money execution, external APIs and arbitrary strategies are disabled."),6)+card("Workspace access",'<p class="small muted">'+(authenticated?"Authenticated local session":"Not signed in")+'</p><div class="sectiongap">'+btn("Local access","login")+'</div>',6)+card("Audit and data",'<div class="more-nav">'+btn("Audit centre","audit",false,!authenticated)+btn("Research history","history",false,!authenticated)+btn("Analysts","analysts",false,!authenticated)+btn("Clear session records","reset",false,!authenticated||busy)+'</div>',6)+'</div>'}
 function login(){return '<div class="loginbox"><section class="card"><div class="logo">G</div><p class="eyebrow">Local access</p><h1>Welcome to GORK.</h1><p class="desc">Private offline research workspace.</p>'+(authenticated?'<div class="sectiongap">'+btn("Open workspace","dashboard",true)+btn("Sign out","logout",false,busy)+'</div>':'<form id="login-form"><div class="field"><label for="username">Local username</label><input id="username" name="username" required autocomplete="username" maxlength="256"></div><div class="field"><label for="password">Local password</label><input id="password" name="password" type="password" required autocomplete="current-password" maxlength="256"></div><button class="btn primary wide" '+(busy?"disabled":"")+'>Sign in</button></form>')+'<div class="sectiongap">'+note("<strong>Local credentials only.</strong> Never enter gambling account credentials or API keys.")+'</div></section></div>'}
 let analystMode="chief",draft="",original="",versions=[];
-function analysts(){return head("Analysts","Cortex · deterministic offline research reports")+'<div class="bento">'+card("Specialist analyst",'<label for="analyst-mode">Analyst</label><select id="analyst-mode">'+["chief","quant","risk","strategy","auditor","reporter"].map(m=>'<option '+(m===analystMode?"selected":"")+'>'+m+'</option>').join("")+'</select>'+btn("Generate analysis","analyst-generate",true,busy),4)+card("Editable analysis",'<textarea id="analyst-editor" aria-label="Editable analysis" rows="18" maxlength="50000">'+esc(draft)+'</textarea><div class="sectiongap">'+btn("Copy all","analyst-copy")+btn("Save version","analyst-save")+btn("Restore original","analyst-restore")+btn("Export TXT","analyst-txt")+btn("Export Markdown","analyst-md")+btn("Export JSON","analyst-json")+btn("Clear editor","analyst-clear")+'</div><p class="small muted">Drafts and versions are temporary session data. '+versions.length+' saved versions.</p>'+versions.map((v,i)=>btn("Restore version "+(i+1),"analyst-version-"+i)).join("")+'</div>',8)+'</div>'}
+const ANALYST_CACHE="gork-analysts-tab-v1";
+function saveAnalystDraft(){
+ if(!authenticated)return;
+ try{sessionStorage.setItem(ANALYST_CACHE,JSON.stringify({mode:analystMode,draft,original,versions}))}catch{}
+}
+function restoreAnalystDraft(){
+ try{
+  const v=JSON.parse(sessionStorage.getItem(ANALYST_CACHE)||"null");
+  if(!v||typeof v!=="object")return;
+  if(!["chief","quant","risk","strategy","auditor","reporter"].includes(v.mode))return;
+  if(typeof v.draft!=="string"||v.draft.length>50000||typeof v.original!=="string"||v.original.length>50000)return;
+  if(!Array.isArray(v.versions)||v.versions.length>20||!v.versions.every(x=>typeof x==="string"&&x.length<=50000))return;
+  analystMode=v.mode;draft=v.draft;original=v.original;versions=v.versions;
+ }catch{}
+}
+function discardAnalystDraft(){try{sessionStorage.removeItem(ANALYST_CACHE)}catch{}}
+function analysts(){return head("Analysts","Cortex · deterministic offline research reports")+'<div class="bento">'+card("Specialist analyst",'<label for="analyst-mode">Analyst</label><select id="analyst-mode">'+["chief","quant","risk","strategy","auditor","reporter"].map(m=>'<option '+(m===analystMode?"selected":"")+'>'+m+'</option>').join("")+'</select>'+btn("Generate analysis","analyst-generate",true,busy),4)+card("Editable analysis",'<div class="analyst-topbar">'+btn("Copy all","analyst-copy",true)+'<span id="analyst-word-count" class="small muted">'+esc(draft.trim()?draft.trim().split(/\\s+/).length:0)+' words · '+draft.length+' characters</span></div><textarea id="analyst-editor" aria-label="Editable analysis" rows="18" maxlength="50000">'+esc(draft)+'</textarea><div class="sectiongap analyst-actions">'+btn("Save version","analyst-save")+btn("Restore original","analyst-restore")+btn("Export TXT","analyst-txt")+btn("Export Markdown","analyst-md")+btn("Export JSON","analyst-json")+btn("Clear editor","analyst-clear")+'</div><p class="small muted">Drafts and versions are temporary session data. '+versions.length+' saved versions.</p>'+versions.map((v,i)=>btn("Restore version "+(i+1),"analyst-version-"+i)).join("")+'</div>',8)+'</div>'}
 const renderers={dashboard,simulation,fairness,history:historyPage,audit,settings,login,analysts};
-document.addEventListener("change",e=>{if(e.target.id==="analyst-mode")analystMode=e.target.value});
-document.addEventListener("input",e=>{if(e.target.id==="analyst-editor")draft=e.target.value});
+document.addEventListener("change",e=>{if(e.target.id==="analyst-mode"){analystMode=e.target.value;saveAnalystDraft()}});
+document.addEventListener("input",e=>{if(e.target.id==="analyst-editor"){draft=e.target.value;saveAnalystDraft();const count=$("analyst-word-count");if(count)count.textContent=(draft.trim()?draft.trim().split(/\s+/).length:0)+" words · "+draft.length+" characters"}});
 function textExport(ext){const url=URL.createObjectURL(new Blob([draft],{type:"text/plain;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="gork-analysis."+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 document.addEventListener("click",async e=>{const a=e.target.closest("button")?.dataset.action;if(!authenticated||!a?.startsWith("analyst-"))return;
-if(a==="analyst-generate")job("/api/v1/analysts",{mode:analystMode},r=>{original=draft=r.text});
+if(a==="analyst-generate")job("/api/v1/analysts",{mode:analystMode},r=>{original=draft=r.text;saveAnalystDraft()});
 if(a==="analyst-copy"){try{await navigator.clipboard.writeText(draft);notify("Copied analysis.")}catch{const editor=$("analyst-editor");editor.focus();editor.select();notify("Text selected. Use your device copy command.")}}
-if(a==="analyst-save"){if(versions.length>=20)versions.shift();versions.push(draft);render()}
-if(a==="analyst-restore"){draft=original;render()}
-if(a==="analyst-clear"){draft="";render()}
+if(a==="analyst-save"){if(versions.length>=20)versions.shift();versions.push(draft);saveAnalystDraft();render()}
+if(a==="analyst-restore"){draft=original;saveAnalystDraft();render()}
+if(a==="analyst-clear"){draft="";saveAnalystDraft();render()}
 if(a==="analyst-txt")textExport("txt");
 if(a==="analyst-md")textExport("md");
 if(a==="analyst-json")exportData({text:draft,mode:analystMode},"gork-analysis.json");
-if(a.startsWith("analyst-version-")){draft=versions[Number(a.slice("analyst-version-".length))]??draft;render()}
+if(a.startsWith("analyst-version-")){draft=versions[Number(a.slice("analyst-version-".length))]??draft;saveAnalystDraft();render()}
 });
 function render(){nav();$("view").innerHTML=renderers[route]()+'<p class="footerline">GORK · Offline research · Virtual units only</p>';requestAnimationFrame(drawCharts)}
-function resetData(){draft=original="";versions=[];latest=baseline=verified=null;records=[];recordId=0;filter="all";query=""}
+function resetData(){discardAnalystDraft();draft=original="";versions=[];latest=baseline=verified=null;records=[];recordId=0;filter="all";query=""}
 function expire(){version++;csrf="";authenticated=false;busy=false;resetData();go("login")}
 async function requestJSON(path,options={}){const response=await fetch(path,{credentials:"same-origin",cache:"no-store",...options});let data;try{data=await response.json()}catch{throw Error("Invalid server response")};if(response.status===401&&path!=="/login"){expire();throw Error("Session expired. Sign in again.")}if(!response.ok)throw Error(data.error||"Request failed ("+response.status+")");return data}
 function post(path,body){return requestJSON(path,{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:JSON.stringify(body)})}
@@ -68,5 +84,5 @@ function plot(id,labels,values,integer=false){const c=$(id);if(!c)return;const w
 function drawCharts(){if(!latest)return;const v=[latest.mean_nominal_expected_loss,latest.mean_loss];plot("overviewChart",["Expected","Observed"],v);plot("lossChart",["Expected","Observed"],v);const bins=histogram(latest);plot("drawChart",["0–<5","5–<10","10–<15","15–<20","20+"],bins,true);if($("bins-text"))$("bins-text").textContent="Replications: "+bins.join(" · ")+" (ascending drawdown bins, VU)."}
 window.addEventListener("resize",drawCharts);
 setTheme(theme,false);render();
-(async()=>{try{const data=await requestJSON("/api/v1/session");if(data.authenticated){csrf=data.csrf;authenticated=true;const requested=location.hash.slice(1);go(renderers[requested]&&requested!=="login"?requested:"dashboard")}}catch(e){notify(e.message)}})();
+(async()=>{try{const data=await requestJSON("/api/v1/session");if(data.authenticated){csrf=data.csrf;authenticated=true;restoreAnalystDraft();const requested=location.hash.slice(1);go(renderers[requested]&&requested!=="login"?requested:"dashboard")}else{discardAnalystDraft()}}catch(e){notify(e.message)}})();
 setInterval(async()=>{if(!authenticated||busy)return;const old=csrf;try{const d=await requestJSON("/api/v1/session");if(old===csrf&&(!d.authenticated||d.csrf!==old)){expire();notify("Session expired. Sign in again.")}}catch(e){if(old===csrf){expire();notify("Local session unavailable.")}}},30000);
