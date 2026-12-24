@@ -100,6 +100,21 @@ def exercise(browser, options, mobile=False):
         nav("Audit centre")
     expect(page.get_by_role("heading",name="Audit centre",exact=True)).to_be_visible()
     check_overflow()
+    nav("More" if mobile else "Settings")
+    page.locator("#view").get_by_role("button",name="Research Studio",exact=True).click()
+    expect(page.get_by_role("heading",name="Quick Simulation")).to_be_visible()
+    page.get_by_label("Number of simulated events").fill("100")
+    page.get_by_role("button",name="Start",exact=True).click()
+    expect(page.locator("#studio-status")).to_contain_text("complete",timeout=15000)
+    expect(page.locator("#studio-chart")).to_be_visible()
+    with page.expect_download() as studio_download:
+        page.get_by_role("button",name="Export experiment").click()
+    studio=json.loads(Path(studio_download.value.path()).read_text())
+    assert studio["events"]==studio["wins"]+studio["losses"]
+    assert studio["cumulative_net"]==studio["wins"]-studio["losses"]
+    assert studio["chart_points"][0]=={"event":0,"net":0}
+    assert studio["chart_points"][-1]=={"event":studio["events"],"net":studio["cumulative_net"]}
+    check_overflow()
     page.locator("#profile").click()
     expect(page.get_by_role("button",name="Sign out")).to_be_visible()
     page.get_by_role("button",name="Sign out").click()
