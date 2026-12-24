@@ -28,3 +28,30 @@ class ExperimentStore(ResearchStore):
         if digest(row[0])!=key:
             raise ValueError("Experiment integrity failure")
         return json.loads(row[0])
+
+    def list_experiments(self,limit=20):
+        if type(limit) is not int or not 1<=limit<=100:
+            raise ValueError("Invalid history limit")
+        with closing(self.connect()) as db:
+            rows=db.execute("SELECT id FROM verified_experiments ORDER BY rowid DESC LIMIT ?",(limit,)).fetchall()
+        return [row[0] for row in rows]
+
+    def describe_experiment(self,key):
+        from .research_service import describe
+        return describe(self.get_experiment(key))
+
+    def backup(self,destination):
+        from pathlib import Path
+        target=Path(destination)
+        if target.resolve()==self.path.resolve():
+            raise ValueError("Backup must use a separate path")
+        with target.open("xb"):
+            pass
+        try:
+            with closing(self.connect()) as source, closing(sqlite3.connect(target)) as dest:
+                source.backup(dest)
+                if dest.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
+                    raise ValueError("Backup integrity failure")
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
