@@ -1,0 +1,3 @@
+# Research Studio
+
+Authenticated browser-local synthetic random-walk experiments. Fixed unit steps; two reference probability models, no external execution. Sample budget up to one million events, maximum 10,000 per repetition and 1,000 repetitions, with product bounded by sample budget. Pause and stop are cooperative between 2,000-event chunks. Presets are temporary in-memory, maximum ten. Normal approximate intervals are descriptive; PRNG is a deterministic 32-bit LCG, not cryptographic or equivalent to the Python HPC engine. No server persistence or background processing. Reload or sign-out clears state. Existing fixed Legendary engine remains unchanged.
