@@ -3,10 +3,12 @@ from collections import Counter
 from statistics import mean, pvariance
 from math import sqrt
 from .simulator import run_simulation_internal
+from .risk_intelligence import diagnostics
 
 def report():
     n = 100
     runs = [run_simulation_internal(dict(starting_balance=100, loss_cap=10,
+        risk_intelligence=diagnostics(runs),
              bets_to_simulate=1000, seed=i)) for i in range(n)]
     losses = [100-float(r["final_balance"]) for r in runs]
     events = [r["wins"]+r["losses"] for r in runs]
