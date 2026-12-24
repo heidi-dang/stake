@@ -167,7 +167,9 @@ def create_app():
         response.headers["Cache-Control"]="no-store"
         response.headers["X-Content-Type-Options"]="nosniff"
         response.headers["Referrer-Policy"]="no-referrer"
-        response.headers["X-Frame-Options"]="DENY"\n        response.headers["Cross-Origin-Resource-Policy"]="same-origin"\n        response.headers["X-Permitted-Cross-Domain-Policies"]="none"
+        response.headers["X-Frame-Options"]="DENY"
+        response.headers["Cross-Origin-Resource-Policy"]="same-origin"
+        response.headers["X-Permitted-Cross-Domain-Policies"]="none"
         response.headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=()"
         response.headers["Content-Security-Policy"]="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         return response
