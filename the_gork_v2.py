@@ -177,6 +177,40 @@ def create_app():
         finally:
             job.release()
 
+    from core.research_jobs import ResearchJobs
+    from core.research_contract import ResearchConfig
+    workers=ResearchJobs()
+
+    @app.post("/api/v1/research-jobs")
+    @protected
+    def research_jobs():
+        data=request.get_json(silent=True)
+        if not isinstance(data,dict):
+            return jsonify(error="Invalid request"),400
+        action=data.get("action")
+        try:
+            if action=="submit" and set(data)=={"action","config"}:
+                if not isinstance(data["config"],dict):
+                    raise ValueError("Invalid config")
+                return jsonify(id=workers.submit(ResearchConfig(**data["config"]))),202
+            if action not in ("status","cancel","discard") or set(data)!={"action","id"}:
+                raise ValueError("Invalid fields")
+            key=data["id"]
+            if not isinstance(key,str) or len(key)!=32 or any(c not in "0123456789abcdef" for c in key):
+                raise ValueError("Invalid ID")
+            if action=="status":
+                return jsonify(workers.status(key))
+            if action=="cancel":
+                return jsonify(cancelled=workers.cancel(key))
+            workers.discard(key)
+            return jsonify(discarded=True)
+        except (ValueError,TypeError):
+            return jsonify(error="Invalid job request"),400
+        except KeyError:
+            return jsonify(error="Job not found"),404
+        except RuntimeError:
+            return jsonify(error="Job capacity or state conflict"),409
+
     @app.post("/api/v1/verified-history")
     @protected
     def verified_history():
