@@ -7,6 +7,7 @@ from threading import Lock
 from flask import Flask, jsonify, request, session, render_template
 from werkzeug.security import check_password_hash
 from core.fairness import verify
+from core.execution_lab import exercise
 from stake_api.gateway import Gateway
 from stake_api.history import PreviewError
 from core.risk import report
@@ -111,6 +112,18 @@ def create_app():
             return jsonify(error="Invalid historical record"), 400
 
     gateway = Gateway()
+    @app.get("/api/v1/history/diagnostics")
+    @protected
+    def history_diagnostics():
+        return jsonify(gateway.diagnostics())
+
+    @app.post("/api/v1/execution-lab")
+    @protected
+    def execution_lab():
+        if request.get_json(silent=True)!={}:
+            return jsonify(error="Fixed fixture accepts no parameters"),400
+        return jsonify(exercise())
+
     @app.post("/api/v1/history/preview")
     @protected
     def history_preview():

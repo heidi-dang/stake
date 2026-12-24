@@ -14,6 +14,13 @@ class Gateway:
         self.lock=Lock()
         self.next=0
         self.failures=0
+    def diagnostics(self):
+        enabled=os.environ.get("GORK_HISTORY_ENABLED")=="1"
+        configured=bool(os.environ.get("GORK_HISTORY_API_TOKEN"))
+        return {"enabled":enabled,"credential_configured":configured,
+                "busy":self.lock.locked(),"cooldown_seconds":max(0,round(self.next-time.monotonic())),
+                "consecutive_failures":self.failures,"timeout_seconds":12,
+                "live_verified":False,"real_money":False}
     def preview(self,record_id):
         if not isinstance(record_id,str) or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",record_id):
             raise PreviewError("invalid_record_id")
