@@ -19,15 +19,29 @@ def create_app():
     username = os.environ.get("GORK_USERNAME", "")
     guard = Lock()
     attempts = []
+    active_sessions = {}  # Single-process local deployment; revoked on restart.
+    session_guard = Lock()
+    lifetime = 900
     import time
+
+    def session_valid():
+        sid = session.get("sid")
+        if not isinstance(sid, str) or not session.get("authenticated"):
+            return False
+        with session_guard:
+            expiry = active_sessions.get(sid, 0)
+            if expiry <= time.monotonic():
+                active_sessions.pop(sid, None)
+                return False
+            return True
 
     def protected(fn):
         @wraps(fn)
         def wrapped(*args, **kwargs):
-            if not session.get("authenticated"):
+            if not session_valid():
                 return jsonify(error="Authentication required"), 401
             if request.method == "POST" and not hmac.compare_digest(
-                    request.headers.get("X-CSRF-Token", ""), session.get("csrf", "!")):
+                    request.headers.get("X-CSRF-Token", "").encode(), session.get("csrf", "!").encode()):
                 return jsonify(error="Invalid CSRF token"), 403
             return fn(*args, **kwargs)
         return wrapped
@@ -39,6 +53,13 @@ def create_app():
     @app.get("/")
     def home():
         return render_template("offline.html")
+
+    @app.get("/api/v1/session")
+    def current_session():
+        if not session_valid():
+            session.clear()
+            return jsonify(authenticated=False)
+        return jsonify(authenticated=True, csrf=session["csrf"])
 
     @app.post("/login")
     def login():
@@ -54,11 +75,17 @@ def create_app():
         if not isinstance(data, dict) or set(data) != {"username", "password"}:
             return jsonify(error="Invalid credentials"), 401
         user, pw = data["username"], data["password"]
-        if not isinstance(user,str) or not isinstance(pw,str) or len(pw)>256:
+        if not isinstance(user,str) or not isinstance(pw,str) or len(user)>256 or len(pw)>256:
             return jsonify(error="Invalid credentials"), 401
         if not check_password_hash(password_hash,pw) or not hmac.compare_digest(user.encode(),username.encode()):
             return jsonify(error="Invalid credentials"), 401
+        with session_guard:
+            # Only one local authenticated session; a new login revokes the old one.
+            active_sessions.clear()
+            sid = secrets.token_hex(32)
+            active_sessions[sid] = time.monotonic() + lifetime
         session.clear()
+        session["sid"] = sid
         session.permanent = True
         session["authenticated"] = True
         session["csrf"] = secrets.token_hex(32)
@@ -67,6 +94,8 @@ def create_app():
     @app.post("/logout")
     @protected
     def logout():
+        with session_guard:
+            active_sessions.pop(session.get("sid"), None)
         session.clear()
         return jsonify(success=True)
 
@@ -82,6 +111,8 @@ def create_app():
     @app.post("/api/v1/risk")
     @protected
     def risk():
+        if request.get_json(silent=True) != {}:
+            return jsonify(error="Fixed study accepts no parameters"), 400
         if not job.acquire(blocking=False):
             return jsonify(error="Research job busy"), 429
         try:
@@ -110,10 +141,18 @@ def create_app():
     def disabled(path):
         return jsonify(error="Legacy endpoint disabled"), 410
 
+    @app.before_request
+    def reject_cross_site():
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.headers.get("Sec-Fetch-Site") == "cross-site":
+            return jsonify(error="Cross-site request rejected"), 403
+
     @app.after_request
     def headers(response):
         response.headers["Cache-Control"]="no-store"
         response.headers["X-Content-Type-Options"]="nosniff"
+        response.headers["Referrer-Policy"]="no-referrer"
+        response.headers["X-Frame-Options"]="DENY"
+        response.headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=()"
         response.headers["Content-Security-Policy"]="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         return response
 

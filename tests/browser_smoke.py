@@ -1,0 +1,108 @@
+"""Real browser smoke tests for desktop and mobile viewport emulations."""
+import json
+import os
+import threading
+import subprocess
+import tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+from werkzeug.security import generate_password_hash
+from werkzeug.serving import make_server
+from the_gork_v2 import create_app
+
+os.environ["GORK_USERNAME"] = "browser-test-user"
+os.environ["GORK_PASSWORD_HASH"] = generate_password_hash("browser-test-only")
+app = create_app()
+
+def exercise(browser, options, mobile=False):
+    context = browser.new_context(accept_downloads=True, ignore_https_errors=True, **options)
+    page = context.new_page()
+    errors, off_origin = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", lambda req: off_origin.append(req.url) if not req.url.startswith("https://127.0.0.1:") else None)
+    origin = f"https://127.0.0.1:{server.server_port}"
+    page.goto(origin)
+    expect(page.get_by_role("heading", name="Welcome to GORK.")).to_be_visible()
+    page.get_by_label("Local username").fill("browser-test-user")
+    page.get_by_label("Local password").fill("browser-test-only")
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    expect(page.get_by_role("heading", name="Research overview")).to_be_visible()
+    expect(page.get_by_text("Offline only", exact=True)).to_be_visible()
+
+    def check_overflow():
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), page.url
+
+    def nav(name):
+        page.locator("#mobilenav" if mobile else "#desktopnav").get_by_role("button",name=name,exact=True).click()
+
+    check_overflow()
+    nav("Simulation")
+    page.get_by_role("button",name="Run Legendary").click()
+    expect(page.get_by_text("Cap violations",exact=True)).to_be_visible(timeout=15000)
+    expect(page.locator("#lossChart")).to_be_visible()
+    expect(page.locator("#drawChart")).to_be_visible()
+    check_overflow()
+    with page.expect_download() as download:
+        page.get_by_role("button",name="Export latest report").click()
+    report=json.loads(Path(download.value.path()).read_text())
+    assert report["loss_cap_violations"]==0
+    assert len(report["drawdown_samples"])==100
+    assert report["mode"]=="synthetic_offline"
+    nav("Fairness")
+    page.get_by_role("button",name="Load synthetic fixture").click()
+    page.get_by_role("button",name="Compare record").click()
+    expect(page.get_by_role("heading",name="experimental match")).to_be_visible()
+    page.get_by_role("button",name="Load synthetic fixture").click()
+    page.get_by_label("Recorded roll × 100").fill("10000")
+    page.get_by_role("button",name="Compare record").click()
+    expect(page.get_by_role("heading",name="roll mismatch")).to_be_visible()
+    check_overflow()
+    nav("History")
+    expect(page.get_by_role("row").filter(has_text="Legendary fixed study")).to_be_visible()
+    page.get_by_role("button",name="Integrity",exact=True).click()
+    expect(page.get_by_role("row").filter(has_text="Legendary fixed study")).to_have_count(0)
+    page.get_by_label("Search records").fill("not-a-record")
+    expect(page.get_by_text("No matching records.")).to_be_visible()
+    check_overflow()
+    nav("More" if mobile else "Settings")
+    page.get_by_role("button",name="Light",exact=True).click()
+    expect(page.locator("html")).to_have_attribute("data-theme","light")
+    page.get_by_role("button",name="Dark",exact=True).click()
+    expect(page.locator("html")).to_have_attribute("data-theme","dark")
+    check_overflow()
+    if mobile:
+        page.locator("#view").get_by_role("button",name="Audit centre",exact=True).click()
+    else:
+        nav("Audit centre")
+    expect(page.get_by_role("heading",name="Audit centre",exact=True)).to_be_visible()
+    check_overflow()
+    page.locator("#profile").click()
+    expect(page.get_by_role("button",name="Sign out")).to_be_visible()
+    page.get_by_role("button",name="Sign out").click()
+    expect(page.get_by_role("heading",name="Welcome to GORK.")).to_be_visible()
+    assert not errors, errors
+    assert not off_origin, off_origin
+    context.close()
+
+if __name__=="__main__":
+    certdir=tempfile.TemporaryDirectory()
+    cert=Path(certdir.name)/"cert.pem"
+    key=Path(certdir.name)/"key.pem"
+    subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-keyout",str(key),"-out",str(cert),"-days","1","-subj","/CN=localhost"],check=True,capture_output=True)
+    server=make_server("127.0.0.1",0,app,threaded=True,ssl_context=(str(cert),str(key)))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            chromium=p.chromium.launch()
+            exercise(chromium, {"viewport":{"width":1440,"height":900}})
+            print("Desktop Chromium passed",flush=True)
+            exercise(chromium, p.devices["Pixel 7"], mobile=True)
+            print("Mobile Chromium (Pixel 7 emulation) passed",flush=True)
+            chromium.close()
+            webkit=p.webkit.launch()
+            exercise(webkit, p.devices["iPhone 13"], mobile=True)
+            print("Mobile WebKit (iPhone 13 emulation) passed",flush=True)
+            webkit.close()
+    finally:
+        server.shutdown()
+        certdir.cleanup()
