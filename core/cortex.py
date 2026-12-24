@@ -18,4 +18,6 @@ def analyze(mode):
         "reporter":f"Research sample: {r['replications']} trials. Loss-limit stop fraction: {r['loss_limit_stop_fraction']:.2%}."
     }
     body="\n\n".join(sections.values()) if mode=="chief" else sections[mode]
+    v=r["mathematical_validation"]
+    body+=f"\n\nIndependent model expected loss: {v['benchmark']['expected_loss_vu']:.3f} VU. Observed minus model: {v['observed_minus_model_vu']:.3f} VU. Sampling error is not evidence of an advantage.\nResearch fingerprint: {r['research_fingerprint']}"
     return {"mode":mode,"provider":"deterministic_offline","text":"GORK Cortex — "+mode.title()+"\n\n"+body+"\n\nLimitations: fixed synthetic research; no live prediction or execution."}

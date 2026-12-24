@@ -5,6 +5,7 @@ from math import sqrt
 from .simulator import run_simulation_internal
 from .risk_intelligence import diagnostics
 from .oracle import analyze
+from .benchmark import compare, fingerprint
 
 def report():
     n = 100
@@ -13,7 +14,7 @@ def report():
     losses = [100-float(r["final_balance"]) for r in runs]
     events = [r["wins"]+r["losses"] for r in runs]
     stops = Counter(r["stop_reason"] for r in runs)
-    p = stops["loss_or_balance_limit"]/n
+    p = sum(v for k,v in stops.items() if k!="event_limit")/n
     z = 1.96
     d = 1+z*z/n
     center = (p+z*z/(2*n))/d
@@ -33,6 +34,7 @@ def report():
         drawdown_samples=[float(r["worst_drawdown_vu"]) for r in runs],
         starting_balance=100, loss_cap=10,
         risk_intelligence=diagnostics(runs), oracle=analyze(runs),
+        mathematical_validation=compare(runs), research_fingerprint=fingerprint(runs),
         caveat="Fixed capped experiment; separate uncapped illustration is not a forecast. No live or reward optimization.")
 
 if __name__ == "__main__":
