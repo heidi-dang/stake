@@ -57,7 +57,11 @@ def exercise(browser, options, mobile=False):
     page.get_by_role("button",name="Compare record").click()
     expect(page.get_by_role("heading",name="roll mismatch")).to_be_visible()
     check_overflow()
-    nav("History")
+    if mobile:
+        nav("More")
+        page.locator("#view").get_by_role("button",name="Research history",exact=True).click()
+    else:
+        nav("History")
     expect(page.get_by_role("row").filter(has_text="Legendary fixed study")).to_be_visible()
     page.get_by_role("button",name="Integrity",exact=True).click()
     expect(page.get_by_role("row").filter(has_text="Legendary fixed study")).to_have_count(0)
@@ -70,14 +74,13 @@ def exercise(browser, options, mobile=False):
     page.get_by_role("button",name="Dark",exact=True).click()
     expect(page.locator("html")).to_have_attribute("data-theme","dark")
     check_overflow()
-    if mobile:
-        page.locator("#view").get_by_role("button",name="Analysts",exact=True).click()
-    else:
-        nav("Analysts")
+    nav("Analysts")
     page.get_by_role("button",name="Generate analysis").click()
     expect(page.locator("#analyst-editor")).not_to_have_value("",timeout=15000)
     page.locator("#analyst-editor").fill("Edited research")
     page.get_by_role("button",name="Save version").click()
+    page.reload()
+    expect(page.locator("#analyst-editor")).to_have_value("Edited research",timeout=15000)
     page.get_by_role("button",name="Clear editor").click()
     page.get_by_role("button",name="Restore version 1").click()
     expect(page.locator("#analyst-editor")).to_have_value("Edited research")
@@ -92,7 +95,8 @@ def exercise(browser, options, mobile=False):
     page.locator("#profile").click()
     expect(page.get_by_role("button",name="Sign out")).to_be_visible()
     page.get_by_role("button",name="Sign out").click()
-    expect(page.get_by_role("heading",name="Welcome to GORK.")).to_be_visible()
+    expect(page.get_by_role("button",name="Sign in",exact=True)).to_be_visible()
+    assert page.evaluate("sessionStorage.getItem('gork-analysts-tab-v1')") is None
     assert not errors, errors
     assert not off_origin, off_origin
     context.close()
