@@ -9,6 +9,7 @@ from werkzeug.security import check_password_hash
 from core.fairness import verify
 from core.risk import report
 from core.legendary import report as legendary_report
+from core.cortex import analyze as cortex_analyze
 
 def create_app():
     app = Flask(__name__, static_folder=None)
@@ -129,6 +130,21 @@ def create_app():
             return jsonify(error="Research job busy"), 429
         try:
             return jsonify(legendary_report())
+        finally:
+            job.release()
+
+    @app.post("/api/v1/analysts")
+    @protected
+    def analysts():
+        data=request.get_json(silent=True)
+        if not isinstance(data,dict) or set(data)!={"mode"} or not isinstance(data["mode"],str):
+            return jsonify(error="Invalid analyst request"),400
+        if not job.acquire(blocking=False):
+            return jsonify(error="Research job busy"),429
+        try:
+            return jsonify(cortex_analyze(data["mode"]))
+        except ValueError:
+            return jsonify(error="Invalid analyst or research state"),400
         finally:
             job.release()
 

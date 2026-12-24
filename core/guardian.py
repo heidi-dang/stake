@@ -1,0 +1,13 @@
+"""Independent fail-closed checks for synthetic unit-step research."""
+from decimal import Decimal
+from .ledger import units
+
+def allow_event(balance, start, cap, peak, events):
+    balance,start,cap,peak=map(units,(balance,start,cap,peak))
+    if type(events) is not int or not 0<=events<=10000 or not 0<cap<=start or peak<balance:
+        raise ValueError("Invalid research state")
+    return events<10000 and balance>=1 and balance-1>=start-cap and peak-balance+1<=cap
+
+def reconcile(before, after, won):
+    if type(won) is not bool or units(after)!=units(before)+(Decimal(1) if won else Decimal(-1)):
+        raise ValueError("Synthetic ledger reconciliation failed")

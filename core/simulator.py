@@ -2,6 +2,7 @@
 import random
 from decimal import Decimal
 from .ledger import units, settle
+from .guardian import allow_event, reconcile
 
 def run_simulation_internal(data, engine_class=None):
     allowed = {"starting_balance", "bets_to_simulate", "seed", "loss_cap"}
@@ -25,11 +26,13 @@ def run_simulation_internal(data, engine_class=None):
     curve = [{"time": 0, "value": str(start)}]
     reason = "event_limit"
     for i in range(count):
-        if balance < stake or balance - stake < start - cap:
+        if not allow_event(balance, start, cap, peak, i):
             reason = "loss_or_balance_limit"
             break
         won = rng.randrange(1000) < 495
+        before = balance
         balance = settle(balance, stake, 2 if won else 0)
+        reconcile(before, balance, won)
         wins += int(won)
         losses += int(not won)
         peak = max(peak, balance)
