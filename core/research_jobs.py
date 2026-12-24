@@ -6,7 +6,8 @@ from .research_contract import ResearchConfig
 from .research_service import execute
 
 class ResearchJobs:
-    def __init__(self):
+    def __init__(self,store=None):
+        self._store=store
         self._pool=ThreadPoolExecutor(max_workers=1)
         self._lock=Lock()
         self._jobs={}
@@ -19,8 +20,15 @@ class ResearchJobs:
             if self._closed or len(self._jobs)>=16:
                 raise RuntimeError("Job capacity exhausted")
             key=uuid4().hex
-            self._jobs[key]=self._pool.submit(execute,config)
+            self._jobs[key]=self._pool.submit(self._execute,config)
             return key
+
+    def _execute(self,config):
+        result=execute(config)
+        if self._store is not None:
+            key=self._store.save_experiment(result)
+            return dict(result,experiment_id=key)
+        return result
 
     def status(self,key):
         with self._lock:

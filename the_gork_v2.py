@@ -179,7 +179,14 @@ def create_app():
 
     from core.research_jobs import ResearchJobs
     from core.research_contract import ResearchConfig
-    workers=ResearchJobs()
+    from core.experiment_store import ExperimentStore
+    class ConfiguredStore:
+        def save_experiment(self,result):
+            path=os.environ.get("GORK_RESEARCH_DB")
+            if not path:
+                raise RuntimeError("Research database not configured")
+            return ExperimentStore(path).save_experiment(result)
+    workers=ResearchJobs(ConfiguredStore())
 
     @app.post("/api/v1/research-jobs")
     @protected

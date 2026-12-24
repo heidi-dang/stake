@@ -12,7 +12,11 @@ class ExperimentStore(ResearchStore):
         with closing(self.connect()) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS verified_experiments (id TEXT PRIMARY KEY,payload TEXT NOT NULL)")
     def record_experiment(self,config):
-        payload=canonical(execute(config))
+        return self.save_experiment(execute(config))
+    def save_experiment(self,experiment):
+        from .experiment_report import report
+        report(experiment)
+        payload=canonical(experiment)
         key=digest(payload)
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
