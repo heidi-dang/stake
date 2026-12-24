@@ -8,6 +8,9 @@ from flask import Flask, jsonify, request, session, render_template
 from werkzeug.security import check_password_hash
 from core.fairness import verify
 from core.execution_lab import exercise
+from core.research_store import ResearchStore
+from core.research_v3 import risk_report
+import sqlite3
 from stake_api.gateway import Gateway
 from stake_api.history import PreviewError
 from core.risk import report
@@ -136,6 +139,44 @@ def create_app():
             return jsonify(error=str(e)),503
 
     job = Lock()
+    @app.post("/api/v1/research-v3")
+    @protected
+    def research_v3():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get("action"),str) or data.get("action") not in ("record","list","get","compare","benchmark"):
+            return jsonify(error="Invalid research request"),400
+        action = data["action"]
+        keys = {"record":{"action"},"list":{"action"},"get":{"action","id"},
+                "compare":{"action","first","second"},"benchmark":{"action"}}
+        if set(data) != keys[action]:
+            return jsonify(error="Invalid research fields"),400
+        for k in keys[action]-{"action"}:
+            if not isinstance(data[k],str) or len(data[k])!=64 or any(c not in "0123456789abcdef" for c in data[k]):
+                return jsonify(error="Invalid experiment ID"),400
+        if action == "benchmark":
+            return jsonify(risk_report())
+        path = os.environ.get("GORK_RESEARCH_DB")
+        if not path:
+            return jsonify(error="Research database not configured"),503
+        if not job.acquire(blocking=False):
+            return jsonify(error="Research job busy"),429
+        try:
+            store = ResearchStore(path)
+            if action == "record":
+                key = store.record(10000,42)
+                return jsonify(id=key,result=store.get(key))
+            if action == "list":
+                return jsonify(records=store.recent())
+            if action == "get":
+                return jsonify(result=store.get(data["id"]))
+            return jsonify(store.compare(data["first"],data["second"]))
+        except KeyError:
+            return jsonify(error="Experiment not found"),404
+        except (ValueError,sqlite3.Error,OSError):
+            return jsonify(error="Research storage unavailable"),503
+        finally:
+            job.release()
+
     @app.post("/api/v1/risk")
     @protected
     def risk():

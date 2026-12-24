@@ -12,6 +12,8 @@ from the_gork_v2 import create_app
 
 os.environ["GORK_USERNAME"] = "browser-test-user"
 os.environ["GORK_PASSWORD_HASH"] = generate_password_hash("browser-test-only")
+research_dir = tempfile.TemporaryDirectory()
+os.environ['GORK_RESEARCH_DB'] = str(Path(research_dir.name)/'research.sqlite')
 app = create_app()
 
 def exercise(browser, options, mobile=False):
@@ -70,6 +72,15 @@ def exercise(browser, options, mobile=False):
     page.get_by_role("button",name="Dark",exact=True).click()
     expect(page.locator("html")).to_have_attribute("data-theme","dark")
     check_overflow()
+    page.get_by_role("button",name="Open research dashboard").click()
+    expect(page.get_by_role("heading",name="Legendary V3 research",exact=True).first).to_be_visible()
+    page.get_by_role("button",name="Run fixed research").click()
+    expect(page.get_by_role("button",name="Export research")).to_be_visible(timeout=15000)
+    with page.expect_download() as research_download:
+        page.get_by_role("button",name="Export research").click()
+    assert json.loads(Path(research_download.value.path()).read_text())["result"]["events"]==10000
+    check_overflow()
+    nav("More" if mobile else "Settings")
     if mobile:
         page.locator("#view").get_by_role("button",name="Analysts",exact=True).click()
     else:
@@ -119,3 +130,4 @@ if __name__=="__main__":
     finally:
         server.shutdown()
         certdir.cleanup()
+        research_dir.cleanup()

@@ -1,5 +1,6 @@
 """Deterministic read-only report writer, not a language model."""
 from .legendary import report
+from .research_v3 import risk_report
 
 MODES=("chief","quant","risk","strategy","auditor","reporter")
 
@@ -18,4 +19,8 @@ def analyze(mode):
         "reporter":f"Research sample: {r['replications']} trials. Loss-limit stop fraction: {r['loss_limit_stop_fraction']:.2%}."
     }
     body="\n\n".join(sections.values()) if mode=="chief" else sections[mode]
+    if mode in ("chief", "risk", "quant"):
+        body += "\n\n" + risk_report()["interpretation"]
+        body += f" Peak drawdown violations: {r['peak_drawdown_violations']}. Observed minus nominal expected loss: {r['mean_loss']-r['mean_nominal_expected_loss']:.3f} VU. Sampling variability and stopping conditions limit interpretation."
+        body += f" Illustrative independent-session failure probability: {risk_report()['illustrative_failure_probability']:.2%}. This is not an empirical recovery estimate."
     return {"mode":mode,"provider":"deterministic_offline","text":"GORK Cortex — "+mode.title()+"\n\n"+body+"\n\nLimitations: fixed synthetic research; no live prediction or execution."}
