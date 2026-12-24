@@ -7,6 +7,8 @@ from threading import Lock
 from flask import Flask, jsonify, request, session, render_template
 from werkzeug.security import check_password_hash
 from core.fairness import verify
+from stake_api.gateway import Gateway
+from stake_api.history import PreviewError
 from core.risk import report
 from core.legendary import report as legendary_report
 from core.cortex import analyze as cortex_analyze
@@ -107,6 +109,18 @@ def create_app():
             return jsonify(verify(request.get_json(silent=True)))
         except ValueError:
             return jsonify(error="Invalid historical record"), 400
+
+    gateway = Gateway()
+    @app.post("/api/v1/history/preview")
+    @protected
+    def history_preview():
+        data=request.get_json(silent=True)
+        if not isinstance(data,dict) or set(data)!={"id"}:
+            return jsonify(error="Invalid historical request"),400
+        try:
+            return jsonify(gateway.preview(data["id"]))
+        except PreviewError as e:
+            return jsonify(error=str(e)),503
 
     job = Lock()
     @app.post("/api/v1/risk")
