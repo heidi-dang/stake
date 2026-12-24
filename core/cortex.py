@@ -21,4 +21,5 @@ def analyze(mode):
     body="\n\n".join(sections.values()) if mode=="chief" else sections[mode]
     if mode in ("chief", "risk", "quant"):
         body += "\n\n" + risk_report()["interpretation"]
+        body += f" Illustrative independent-session failure probability: {risk_report()['illustrative_failure_probability']:.2%}. This is not an empirical recovery estimate."
     return {"mode":mode,"provider":"deterministic_offline","text":"GORK Cortex — "+mode.title()+"\n\n"+body+"\n\nLimitations: fixed synthetic research; no live prediction or execution."}
