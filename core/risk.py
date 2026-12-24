@@ -15,5 +15,5 @@ def report():
     center = (p + z*z/(2*n))/(1+z*z/n)
     half = z*math.sqrt(p*(1-p)/n+z*z/(4*n*n))/(1+z*z/n)
     return {"mode":"synthetic_offline","replications":n,"mean_loss_vu":mean(losses),
-            "stop_fraction":p,"stop_fraction_wilson_95":[max(0,center-half),min(1,center+half)],
+            "stop_fraction":p,"stop_fraction_wilson_95":[min(p,max(0,center-half)),max(p,min(1,center+half))],
             "mean_peak_drawdown_vu":mean(float(r["worst_drawdown_vu"]) for r in runs)}

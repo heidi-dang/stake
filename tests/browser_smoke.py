@@ -71,6 +71,19 @@ def exercise(browser, options, mobile=False):
     expect(page.locator("html")).to_have_attribute("data-theme","dark")
     check_overflow()
     if mobile:
+        page.locator("#view").get_by_role("button",name="Analysts",exact=True).click()
+    else:
+        nav("Analysts")
+    page.get_by_role("button",name="Generate analysis").click()
+    expect(page.locator("#analyst-editor")).not_to_have_value("",timeout=15000)
+    page.locator("#analyst-editor").fill("Edited research")
+    page.get_by_role("button",name="Save version").click()
+    page.get_by_role("button",name="Clear editor").click()
+    page.get_by_role("button",name="Restore version 1").click()
+    expect(page.locator("#analyst-editor")).to_have_value("Edited research")
+    check_overflow()
+    if mobile:
+        nav("More")
         page.locator("#view").get_by_role("button",name="Audit centre",exact=True).click()
     else:
         nav("Audit centre")

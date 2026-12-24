@@ -9,7 +9,6 @@ from .oracle import analyze
 def report():
     n = 100
     runs = [run_simulation_internal(dict(starting_balance=100, loss_cap=10,
-        risk_intelligence=diagnostics(runs), oracle=analyze(runs),
              bets_to_simulate=1000, seed=i)) for i in range(n)]
     losses = [100-float(r["final_balance"]) for r in runs]
     events = [r["wins"]+r["losses"] for r in runs]
@@ -23,13 +22,14 @@ def report():
         mean_loss=mean(losses), loss_variance=pvariance(losses),
         mean_nominal_expected_loss=mean(events)*0.01,
         mean_peak_drawdown=mean(float(r["worst_drawdown_vu"]) for r in runs),
-        loss_limit_stop_fraction=p, stop_interval_wilson_95=[max(0,center-half),min(1,center+half)],
+        loss_limit_stop_fraction=p, stop_interval_wilson_95=[min(p,max(0,center-half)),max(p,min(1,center+half))],
         observed_depletion_fraction=sum(float(r["final_balance"])==0 for r in runs)/n,
         loss_cap_violations=sum(x>10 for x in losses),
         stop_reasons=dict(stops),
         drawdown_samples=[float(r["worst_drawdown_vu"]) for r in runs],
         starting_balance=100, loss_cap=10,
-        caveat="Fixed capped experiment; depletion outside the cap is not estimated. No live or reward optimization.")
+        risk_intelligence=diagnostics(runs), oracle=analyze(runs),
+        caveat="Fixed capped experiment; separate uncapped illustration is not a forecast. No live or reward optimization.")
 
 if __name__ == "__main__":
     import json

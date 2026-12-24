@@ -14,9 +14,9 @@ const kpi=(i,l,v,s)=>'<section class="card span3"><div class="kpi-ico" aria-hidd
 const chart=(id,label)=>'<div class="chart"><canvas id="'+id+'" role="img" aria-label="'+esc(label)+'"></canvas></div>';
 const format=n=>Number(n).toFixed(2), pct=n=>(Number(n)*100).toFixed(1)+"%";
 function notify(msg){$("toast").textContent=msg;$("toast").classList.remove("hidden");clearTimeout(notify.timer);notify.timer=setTimeout(()=>$("toast").classList.add("hidden"),3500)}
-function nav(){const button=(p,m=false)=>'<button type="button" data-nav="'+p[0]+'" class="'+(route===p[0]||(m&&p[0]==="settings"&&["audit","login"].includes(route))?"active":"")+'" '+(route===p[0]?'aria-current="page"':'')+' '+(!authenticated&&p[0]!=="login"&&p[0]!=="settings"?"disabled":"")+'><span class="navico" aria-hidden="true">'+p[1]+'</span>'+esc(m&&p[0]==="settings"?"More":p[2])+'</button>';
+function nav(){const button=(p,m=false)=>'<button type="button" data-nav="'+p[0]+'" class="'+(route===p[0]||(m&&p[0]==="settings"&&["audit","login","analysts"].includes(route))?"active":"")+'" '+(route===p[0]?'aria-current="page"':'')+' '+(!authenticated&&p[0]!=="login"&&p[0]!=="settings"?"disabled":"")+'><span class="navico" aria-hidden="true">'+p[1]+'</span>'+esc(m&&p[0]==="settings"?"More":p[2])+'</button>';
  $("desktopnav").innerHTML=pages.map((p,i)=>(i===5?'<div class="navlabel sectiongap">PREFERENCES</div>':"")+button(p)).join("");
- $("mobilenav").innerHTML=[...pages.slice(0,3),pages[7],pages[5]].map(p=>button(p,true)).join("");
+ $("mobilenav").innerHTML=[...pages.slice(0,4),pages[5]].map(p=>button(p,true)).join("");
  $("crumb").textContent=pages.find(p=>p[0]===route)[2];}
 function setTheme(t,redraw=true){theme=["dark","light","system"].includes(t)?t:"dark";try{localStorage.setItem("gork-theme",theme)}catch{};document.documentElement.dataset.theme=theme==="system"?(media.matches?"dark":"light"):theme;$("themeQuick").textContent=document.documentElement.dataset.theme==="dark"?"☼":"☾";if(redraw)render()}
 function go(p){if(!pages.some(x=>x[0]===p))return;if(!authenticated&&!["login","settings"].includes(p))p="login";route=p;history.replaceState(null,"","#"+p);render();scrollTo(0,0);$("view").focus({preventScroll:true})}
@@ -47,7 +47,7 @@ if(a==="analyst-clear"){draft="";render()}
 if(a==="analyst-txt")textExport("txt");
 if(a==="analyst-md")textExport("md");
 if(a==="analyst-json")exportData({text:draft,mode:analystMode},"gork-analysis.json");
-if(a.startsWith("analyst-version-")){draft=versions[Number(a.slice(16))]??draft;render()}
+if(a.startsWith("analyst-version-")){draft=versions[Number(a.slice("analyst-version-".length))]??draft;render()}
 });
 function render(){nav();$("view").innerHTML=renderers[route]()+'<p class="footerline">GORK · Offline research · Virtual units only</p>';requestAnimationFrame(drawCharts)}
 function resetData(){draft=original="";versions=[];latest=baseline=verified=null;records=[];recordId=0;filter="all";query=""}
