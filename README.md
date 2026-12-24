@@ -1,16 +1,11 @@
-# Stake offline audit remediation
+# Offline research edition
 
-This branch is in maintenance mode. The legacy web application, real-money API,
-terminal, AI dispatch, and all legacy routes are disabled. No external credentials
-are required. Do not deploy the original main branch.
-
-Install requirements in an isolated environment and run `sh start.sh`.
-The local health endpoint reports maintenance mode. This is not a completed
-production application. The old simulator and strategy modules are not exposed
-by the server and must not be used until their accounting and risk tests pass.
-
-Revoke previously supplied external tokens and quarantine the old SQLite database
-and custom strategy files. Do not copy them into a new deployment.
-
-Remaining work: validated offline ledger, bounded simulation, historical fairness
-fixtures, authentication, replacement UI, dependency review and full CI.
+No real-money execution. Legacy routes, terminal, AI and external API disabled.
+Run behind HTTPS on a private deployment. Set GORK_USERNAME and GORK_PASSWORD_HASH
+(a Werkzeug scrypt hash generated locally), and GORK_SESSION_SECRET (random secret).
+No external credentials accepted. Revoke old tokens and quarantine legacy databases.
+Install requirements and run python -m unittest discover -s tests -v.
+Historical verification is experimental until independent completed-record fixtures pass.
+The fixed risk report is synthetic, not a live strategy benchmark.
+Production acceptance remains blocked pending CI, security review, dependency lock,
+session revocation design, deployment checks and independent fairness fixtures.
