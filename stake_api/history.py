@@ -4,7 +4,7 @@ import re
 import ssl
 import time
 import os
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from threading import Lock
 from urllib.request import Request, build_opener, HTTPSHandler, HTTPRedirectHandler, ProxyHandler
 from urllib.error import HTTPError, URLError
@@ -24,9 +24,11 @@ def validate_record(data):
             v=g[k]
             if type(v) not in (int,Decimal): raise ValueError()
             d=Decimal(v)
-            if not d.is_finite() or d<0 or d>Decimal("1e18"): raise ValueError()
+            if not d.is_finite() or d<0 or d>Decimal("1e18") or d.as_tuple().exponent < -18: raise ValueError()
             result[k]=str(d)
-        result["net"]=str(Decimal(result["payout"])-Decimal(result["amount"]))
+        with localcontext() as ctx:
+            ctx.prec=40
+            result["net"]=str(Decimal(result["payout"])-Decimal(result["amount"]))
         return result
     except (KeyError,TypeError,ValueError,ArithmeticError):
         raise PreviewError("invalid_or_incomplete_record") from None
