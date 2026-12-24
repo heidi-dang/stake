@@ -177,6 +177,37 @@ def create_app():
         finally:
             job.release()
 
+    @app.post("/api/v1/verified-history")
+    @protected
+    def verified_history():
+        from core.experiment_store import ExperimentStore
+        data=request.get_json(silent=True)
+        if not isinstance(data,dict):
+            return jsonify(error="Invalid request"),400
+        action=data.get("action")
+        if action=="list" and set(data)=={"action"}:
+            pass
+        elif action in ("get","report") and set(data)=={"action","id"}:
+            key=data["id"]
+            if not isinstance(key,str) or len(key)!=64 or any(c not in "0123456789abcdef" for c in key):
+                return jsonify(error="Invalid experiment ID"),400
+        else:
+            return jsonify(error="Invalid history fields"),400
+        path=os.environ.get("GORK_RESEARCH_DB")
+        if not path:
+            return jsonify(error="Research database not configured"),503
+        try:
+            store=ExperimentStore(path)
+            if action=="list":
+                return jsonify(records=store.list_experiments())
+            if action=="get":
+                return jsonify(result=store.get_experiment(key))
+            return jsonify(store.describe_experiment(key))
+        except KeyError:
+            return jsonify(error="Experiment not found"),404
+        except (ValueError,sqlite3.Error,OSError):
+            return jsonify(error="Research storage unavailable"),503
+
     @app.post("/api/v1/risk")
     @protected
     def risk():
