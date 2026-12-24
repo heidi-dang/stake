@@ -24,6 +24,8 @@ def report():
         observed_depletion_fraction=sum(float(r["final_balance"])==0 for r in runs)/n,
         loss_cap_violations=sum(x>10 for x in losses),
         stop_reasons=dict(stops),
+        drawdown_samples=[float(r["worst_drawdown_vu"]) for r in runs],
+        starting_balance=100, loss_cap=10,
         caveat="Fixed capped experiment; depletion outside the cap is not estimated. No live or reward optimization.")
 
 if __name__ == "__main__":

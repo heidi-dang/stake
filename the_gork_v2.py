@@ -8,6 +8,7 @@ from flask import Flask, jsonify, request, session, render_template
 from werkzeug.security import check_password_hash
 from core.fairness import verify
 from core.risk import report
+from core.legendary import report as legendary_report
 
 def create_app():
     app = Flask(__name__, static_folder=None)
@@ -88,6 +89,23 @@ def create_app():
         finally:
             job.release()
 
+    @app.post("/api/v1/legendary")
+    @protected
+    def legendary():
+        if request.get_json(silent=True) != {}:
+            return jsonify(error="Fixed study accepts no parameters"), 400
+        if not job.acquire(blocking=False):
+            return jsonify(error="Research job busy"), 429
+        try:
+            return jsonify(legendary_report())
+        finally:
+            job.release()
+
+    @app.get("/offline.css")
+    def stylesheet():
+        from flask import send_from_directory
+        return send_from_directory(app.root_path+"/static/css", "offline.css")
+
     @app.route("/<path:path>", methods=["GET","POST","PUT","PATCH","DELETE"])
     def disabled(path):
         return jsonify(error="Legacy endpoint disabled"), 410
@@ -96,7 +114,7 @@ def create_app():
     def headers(response):
         response.headers["Cache-Control"]="no-store"
         response.headers["X-Content-Type-Options"]="nosniff"
-        response.headers["Content-Security-Policy"]="default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+        response.headers["Content-Security-Policy"]="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         return response
 
     @app.get("/offline.js")
