@@ -143,7 +143,7 @@ def create_app():
     @protected
     def research_v3():
         data = request.get_json(silent=True)
-        if not isinstance(data, dict) or data.get("action") not in ("record","list","get","compare","benchmark"):
+        if not isinstance(data, dict) or not isinstance(data.get("action"),str) or data.get("action") not in ("record","list","get","compare","benchmark"):
             return jsonify(error="Invalid research request"),400
         action = data["action"]
         keys = {"record":{"action"},"list":{"action"},"get":{"action","id"},
