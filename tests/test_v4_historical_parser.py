@@ -23,3 +23,15 @@ class HistoricalParserTests(unittest.TestCase):
                     b'{"bet":{"game":{"active":false,"currency":"VU","amount":true,"payout":2,"payoutMultiplier":2}}}'):
             with self.subTest(raw=raw), self.assertRaises(PreviewError):
                 parse_completed_response(raw)
+
+    def test_candidate_identity_and_exact_schema(self):
+        import json
+        record_id="00000000-0000-0000-0000-000000000000"
+        fixture={"bet":{"id":record_id,"game":{"active":False,"currency":"VU","amount":1,"payout":0,"payoutMultiplier":0}}}
+        raw=json.dumps(fixture).encode()
+        self.assertEqual(parse_completed_response(raw,record_id)["net"],"-1")
+        with self.assertRaises(PreviewError):
+            parse_completed_response(raw,"11111111-1111-1111-1111-111111111111")
+        fixture["bet"]["game"]["unexpected"]=1
+        with self.assertRaises(PreviewError):
+            parse_completed_response(json.dumps(fixture).encode(),record_id)

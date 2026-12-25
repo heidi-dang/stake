@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -16,6 +17,13 @@ def digest(payload):
 class ResearchStore:
     def __init__(self, path):
         self.path = Path(path)
+        # New databases are private even under a permissive operator umask.
+        try:
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            os.close(fd)
         with closing(self.connect()) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS rng_experiments (
                 id TEXT PRIMARY KEY, payload TEXT NOT NULL,

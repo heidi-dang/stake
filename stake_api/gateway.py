@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 from threading import Lock
-from .history import PreviewError
+from .history import PreviewError, PROVIDER_CONTRACT_VERIFIED
 
 class Gateway:
     def __init__(self):
@@ -15,7 +15,7 @@ class Gateway:
         self.next=0
         self.failures=0
     def diagnostics(self):
-        enabled=os.environ.get("GORK_HISTORY_ENABLED")=="1"
+        enabled=PROVIDER_CONTRACT_VERIFIED and os.environ.get("GORK_HISTORY_ENABLED")=="1"
         configured=bool(os.environ.get("GORK_HISTORY_API_TOKEN"))
         return {"enabled":enabled,"credential_configured":configured,
                 "busy":self.lock.locked(),"cooldown_seconds":max(0,round(self.next-time.monotonic())),
@@ -24,7 +24,7 @@ class Gateway:
     def preview(self,record_id):
         if not isinstance(record_id,str) or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",record_id):
             raise PreviewError("invalid_record_id")
-        if os.environ.get("GORK_HISTORY_ENABLED")!="1" or not os.environ.get("GORK_HISTORY_API_TOKEN"):
+        if not PROVIDER_CONTRACT_VERIFIED or os.environ.get("GORK_HISTORY_ENABLED")!="1" or not os.environ.get("GORK_HISTORY_API_TOKEN"):
             raise PreviewError("historical_access_disabled")
         if not self.lock.acquire(False): raise PreviewError("busy")
         try:

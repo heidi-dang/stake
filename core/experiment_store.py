@@ -133,8 +133,9 @@ class ExperimentStore(ResearchStore):
         target=Path(destination)
         if target.resolve()==self.path.resolve():
             raise ValueError("Backup must use a separate path")
-        with target.open("xb"):
-            pass
+        import os
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(fd)
         try:
             with closing(self.connect()) as source, closing(sqlite3.connect(target)) as dest:
                 source.backup(dest)
