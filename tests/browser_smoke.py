@@ -2,6 +2,9 @@
 import json
 import os
 import threading
+import time
+from unittest.mock import patch
+from core.research_service import execute as real_execute
 import subprocess
 import tempfile
 from pathlib import Path
@@ -14,7 +17,17 @@ os.environ["GORK_USERNAME"] = "browser-test-user"
 os.environ["GORK_PASSWORD_HASH"] = generate_password_hash("browser-test-only")
 research_dir = tempfile.TemporaryDirectory()
 os.environ['GORK_RESEARCH_DB'] = str(Path(research_dir.name)/'research.sqlite')
-app = create_app()
+session_offset = 0
+hold_job = threading.Event()
+
+def controlled_execute(config, *, checkpoint=None):
+    # Test-only gate ensures the browser can exercise a real cooperative checkpoint.
+    while hold_job.is_set():
+        checkpoint(0)
+        time.sleep(.01)
+    return real_execute(config, checkpoint=checkpoint)
+
+app = create_app(session_clock=lambda: time.monotonic()+session_offset)
 
 def exercise(browser, options, mobile=False, profile='default'):
     evidence = Path('browser-evidence') / profile
@@ -164,6 +177,18 @@ def exercise(browser, options, mobile=False, profile='default'):
     assert studio["report"]["accounting_verified"] and studio["report"]["limits_verified"]
     check_overflow()
     capture("studio")
+    # Deterministic browser cancellation, using a test-only checkpoint gate.
+    page.get_by_role("button",name="Release finished job").click()
+    with patch("core.research_jobs.execute", side_effect=controlled_execute):
+        hold_job.set()
+        try:
+            page.get_by_role("button",name="Start",exact=True).click()
+            page.get_by_role("button",name="Cancel job").click()
+            expect(page.locator("#studio-status")).to_contain_text("cancelled",timeout=15000)
+            capture("studio-cancelled")
+            page.get_by_role("button",name="Release finished job").click()
+        finally:
+            hold_job.clear()
     # A second local authentication revokes the first session server-side.
     replacement=browser.new_context(ignore_https_errors=True)
     try:
@@ -173,6 +198,21 @@ def exercise(browser, options, mobile=False, profile='default'):
         expect(page.get_by_role("heading",name="Welcome to GORK.")).to_be_visible(timeout=15000)
     finally:
         replacement.close()
+    page.get_by_label("Local username").fill("browser-test-user")
+    page.get_by_label("Local password").fill("browser-test-only")
+    page.get_by_role("button",name="Sign in",exact=True).click()
+    expect(page.get_by_role("heading",name="Research overview")).to_be_visible()
+    # Advance only the injected server-side session clock, not the browser or OS.
+    global session_offset
+    session_offset = 901
+    try:
+        # An authenticated request must fail closed after the 900-second lifetime.
+        nav("Simulation")
+        page.get_by_role("button",name="Run Legendary").click()
+        expect(page.get_by_role("heading",name="Welcome to GORK.")).to_be_visible(timeout=15000)
+        capture("session-expired")
+    finally:
+        session_offset = 0
     page.get_by_label("Local username").fill("browser-test-user")
     page.get_by_label("Local password").fill("browser-test-only")
     page.get_by_role("button",name="Sign in",exact=True).click()

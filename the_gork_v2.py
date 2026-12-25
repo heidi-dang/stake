@@ -38,7 +38,7 @@ class StrictJSONProvider(DefaultJSONProvider):
         return super().loads(value, **kwargs)
 
 
-def create_app():
+def create_app(*, session_clock=None):
     app = Flask(__name__, static_folder=None)
     app.json = StrictJSONProvider(app)
     app.config.update(SECRET_KEY=os.environ.get("GORK_SESSION_SECRET") or secrets.token_hex(32),
@@ -53,13 +53,16 @@ def create_app():
     lifetime = 900
     import time
 
+    def session_now():
+        return time.monotonic() if session_clock is None else session_clock()
+
     def session_valid():
         sid = session.get("sid")
         if not isinstance(sid, str) or not session.get("authenticated"):
             return False
         with session_guard:
             expiry = active_sessions.get(sid, 0)
-            if expiry <= time.monotonic():
+            if expiry <= session_now():
                 active_sessions.pop(sid, None)
                 return False
             return True
@@ -122,7 +125,7 @@ def create_app():
             # Only one local authenticated session; a new login revokes the old one.
             active_sessions.clear()
             sid = secrets.token_hex(32)
-            active_sessions[sid] = time.monotonic() + lifetime
+            active_sessions[sid] = session_now() + lifetime
         session.clear()
         session["sid"] = sid
         session.permanent = True
