@@ -142,3 +142,34 @@ jobs:
           name: operational-probe-evidence
           path: operational-evidence/
           if-no-files-found: error
+  history-secret-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan reachable Git history with redaction
+        run: |
+          set -euo pipefail
+          mkdir -p history-security-evidence
+          raw=$(mktemp -d)
+          trap 'rm -rf "$raw"' EXIT
+          git rev-list --all --count > history-security-evidence/reachable-commits.txt
+          git log --all --format=%H > /dev/null
+          image=ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
+          docker pull "$image"
+          status=0
+          docker run --rm --network=none --user "$(id -u):$(id -g)" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            -v "$PWD:/repo:ro" -v "$raw:/out" -w /repo "$image" \
+            git --log-opts=--all --redact=100 --report-format=json --report-path=/out/report.json /repo \
+            > "$raw/scan.log" 2>&1 || status=$?
+          python scripts/history_scan_evidence.py "$raw" "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: history-security-evidence
+          path: history-security-evidence/
+          if-no-files-found: error
