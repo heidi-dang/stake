@@ -27,3 +27,5 @@ Not released. Do not merge until all mandatory gates and residual-risk acceptanc
 - Add fail-closed scanner and redacted evidence; private process-level rollback and measured API/cancellation probe.
 - Add test-only browser clock/checkpoint control to exercise session expiry and cooperative cancellation.
 - Repair pre-existing owned database permissions and reject unsafe database paths.
+
+- Add digest-pinned history secret scanner and bounded supplementary scan of all reachable tracked blob/path pairs, with redacted evidence and fail-closed resource limits. Verified twelve-job CI checkpoint documented.
