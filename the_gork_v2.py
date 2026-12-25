@@ -5,6 +5,7 @@ import hmac
 from functools import wraps
 from threading import Lock
 from flask import Flask, jsonify, request, session, render_template
+from flask.json.provider import DefaultJSONProvider
 from werkzeug.security import check_password_hash
 from core.fairness import verify
 from core.execution_lab import exercise
@@ -17,8 +18,29 @@ from core.risk import report
 from core.legendary import report as legendary_report
 from core.cortex import analyze as cortex_analyze
 
+class StrictJSONProvider(DefaultJSONProvider):
+    @staticmethod
+    def _unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON key")
+            result[key] = value
+        return result
+
+    @staticmethod
+    def _nonfinite(value):
+        raise ValueError("Non-finite JSON value")
+
+    def loads(self, value, **kwargs):
+        kwargs["object_pairs_hook"] = self._unique
+        kwargs["parse_constant"] = self._nonfinite
+        return super().loads(value, **kwargs)
+
+
 def create_app():
     app = Flask(__name__, static_folder=None)
+    app.json = StrictJSONProvider(app)
     app.config.update(SECRET_KEY=os.environ.get("GORK_SESSION_SECRET") or secrets.token_hex(32),
         SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
         MAX_CONTENT_LENGTH=8192, PERMANENT_SESSION_LIFETIME=900)
@@ -53,6 +75,10 @@ def create_app():
             return fn(*args, **kwargs)
         return wrapped
 
+    @app.errorhandler(413)
+    def oversized_request(_error):
+        return jsonify(error="Request too large"), 413
+
     @app.get("/health")
     def health():
         return jsonify(mode="offline", real_money=False)
@@ -84,8 +110,14 @@ def create_app():
         user, pw = data["username"], data["password"]
         if not isinstance(user,str) or not isinstance(pw,str) or len(user)>256 or len(pw)>256:
             return jsonify(error="Invalid credentials"), 401
-        if not check_password_hash(password_hash,pw) or not hmac.compare_digest(user.encode(),username.encode()):
+        try:
+            valid = check_password_hash(password_hash,pw) and hmac.compare_digest(user.encode(),username.encode())
+        except (UnicodeError, ValueError):
+            valid = False
+        if not valid:
+            app.logger.info("Local authentication rejected")
             return jsonify(error="Invalid credentials"), 401
+        app.logger.info("Local authentication succeeded")
         with session_guard:
             # Only one local authenticated session; a new login revokes the old one.
             active_sessions.clear()
@@ -187,6 +219,7 @@ def create_app():
                 raise RuntimeError("Research database not configured")
             return ExperimentStore(path).save_experiment(result)
     workers=ResearchJobs(ConfiguredStore())
+    app.extensions["research_jobs"] = workers
 
     @app.post("/api/v1/research-jobs")
     @protected

@@ -37,7 +37,11 @@ def exercise(browser, options, mobile=False, profile='default'):
         page.screenshot(path=str(evidence / (name + ".png")), full_page=True)
 
     def check_overflow():
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), page.url
+        diagnostics=page.evaluate("""() => ({width: innerWidth, scroll: document.documentElement.scrollWidth,
+          elements: [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right>innerWidth+1).slice(0,10).map(e=>({tag:e.tagName,id:e.id,className:String(e.className).slice(0,100)}))})""")
+        if diagnostics["scroll"] > diagnostics["width"] + 1:
+            capture("overflow-failure")
+            raise AssertionError(f"{page.url} {diagnostics}")
 
     def nav(name):
         page.locator("#mobilenav" if mobile else "#desktopnav").get_by_role("button",name=name,exact=True).click()
