@@ -9,15 +9,14 @@ def execute(config: ResearchConfig, *, checkpoint=None):
         raise ValueError("ResearchConfig required")
     result = run_simulation_internal(config.payload(), checkpoint=checkpoint)
     verification = verify_result(result)
-    return {"schema_version":1,"mode":"synthetic_offline",
-            "config":config.payload(),"result":result,
-            "verification":verification,"analysis":analyze([result])}
+    experiment = {"schema_version":2,"model_version":"bounded-unit-walk-v1","mode":"synthetic_offline",
+                  "config":config.payload(),"result":result,
+                  "verification":verification,"analysis":analyze([result])}
+    # Do not return an experiment that fails independent safety/termination review.
+    from .experiment_report import report
+    report(experiment)
+    return experiment
 
 def describe(experiment):
-    result=experiment["result"]
-    verified=verify_result(result)
-    return {"provider":"deterministic_offline",
-            "events":verified["events"],"net_vu":verified["net"],
-            "stop_reason":result["stop_reason"],
-            "drawdown_vu":result["worst_drawdown_vu"],
-            "note":"Descriptive synthetic result; not a forecast."}
+    from .experiment_report import report
+    return report(experiment)

@@ -82,3 +82,21 @@ class CoreValidationTests(unittest.TestCase):
                 with self.assertRaises(OSError):
                     store.backup(destination)
             self.assertFalse(destination.exists())
+
+    def test_authoritative_model_contract(self):
+        for config in ({"starting_balance":100.5}, {"loss_cap":"10"}, {"starting_balance":True}):
+            with self.assertRaises(ValueError):
+                run_simulation_internal(config)
+        with self.assertRaises(ValueError):
+            run_simulation_internal({}, engine_class=object)
+        e=execute(ResearchConfig(bets_to_simulate=1))
+        self.assertEqual(e["schema_version"],2)
+        self.assertEqual(e["model_version"],"bounded-unit-walk-v1")
+        for patch_data in ({"schema_version":99}, {"mode":"live"}, {"model_version":"unknown"}):
+            with self.assertRaises(ValueError):
+                report(dict(e,**patch_data))
+        legacy=dict(e,schema_version=1)
+        self.assertTrue(report(legacy)["limits_verified"])
+        e["result"]["seed"]=False
+        with self.assertRaises(ValueError):
+            report(e)

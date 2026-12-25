@@ -6,12 +6,16 @@ from .oracle import analyze
 
 
 def report(experiment):
+    if experiment.get("schema_version") not in (1,2) or experiment.get("mode") != "synthetic_offline":
+        raise ValueError("Unsupported experiment schema or mode")
+    if experiment["schema_version"] == 2 and experiment.get("model_version") != "bounded-unit-walk-v1":
+        raise ValueError("Unsupported research model")
     config = ResearchConfig(**experiment["config"])
     result = experiment["result"]
     verified = verify_result(result)
     if verified["events"] > config.bets_to_simulate:
         raise ValueError("Event budget exceeded")
-    if Decimal(result["starting_balance"]) != config.starting_balance or result["seed"] != config.seed:
+    if Decimal(result["starting_balance"]) != config.starting_balance or type(result["seed"]) is not int or result["seed"] != config.seed:
         raise ValueError("Configuration mismatch")
 
     peak = previous = Decimal(config.starting_balance)

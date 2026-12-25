@@ -28,3 +28,5 @@ Latest cycle adds strict historical parser tests and expanded browser matrix/scr
 Run 51699572689 (84988b19cb8c7c9f6d482dee6c4b26c44a0dc24d): 83 Python tests passed, 74% overall / 73% core. Both fail. Dormant live-interface code retirement is an explicit safety change, not a coverage exclusion; coverage source now also includes gork_state. Re-evaluate on next CI run.
 
 Run 51699719117: 86 Python tests passed, 84% overall / 90% core; both fail. Five browser profiles passed, iPhone WebKit failed researchv3 horizontal overflow. Remediation pending CI. Chart data/interaction tests, strict application JSON parser and security API regressions added; final evidence still required.
+
+Run 51700194704 on d5b42b2ead6cbf1fb8f5097a55b5d46cd8b5e9d7: 97 tests, 92% overall/95% core, six browser profiles and security-performance passed. These results are not approval for a later head. Current outstanding gates include durable job restart recovery, deployment/rollback operational exercise, accepted historical-provider limitation, full independent-style security and residual risk review.

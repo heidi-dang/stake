@@ -87,7 +87,7 @@ class TraceIntegrityTests(unittest.TestCase):
             report(e)
 
     def test_report_rejects_event_after_safety_stop(self):
-        e = {"config": ResearchConfig(loss_cap=1).payload(), "result": fixture()}
+        e = {"schema_version": 1, "mode": "synthetic_offline", "config": ResearchConfig(loss_cap=1).payload(), "result": fixture()}
         e["result"].update(seed=0, stop_reason="event_limit",
                            equity_curve=[{"time": 0, "value": "100"},
                                          {"time": 1, "value": "99"},
