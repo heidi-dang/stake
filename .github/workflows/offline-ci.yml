@@ -166,7 +166,13 @@ jobs:
             -v "$PWD:/repo:ro" -v "$raw:/out" -w /repo "$image" \
             git --log-opts='--all --diff-merges=first-parent' --redact=100 --report-format=json --report-path=/out/report.json /repo \
             > "$raw/scan.log" 2>&1 || status=$?
-          python scripts/history_scan_evidence.py "$raw" "$status"
+          python scripts/materialize_history_blobs.py "$raw/snapshots"
+          blob_status=0
+          docker run --rm --network=none --user "$(id -u):$(id -g)" \
+            -v "$raw/snapshots:/snapshots:ro" -v "$raw:/out" "$image" \
+            dir --redact=100 --report-format=json --report-path=/out/blob-report.json /snapshots \
+            > "$raw/blob-scan.log" 2>&1 || blob_status=$?
+          python scripts/history_scan_evidence.py "$raw" "$status" "$blob_status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
