@@ -14,6 +14,31 @@ class PreviewError(Exception): pass
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value):
+    raise ValueError("Non-finite JSON constant")
+
+
+def parse_completed_response(raw):
+    """Strict parser for offline fixtures and bounded completed-record responses."""
+    if not isinstance(raw, bytes) or len(raw) > 65536:
+        raise PreviewError("response_too_large_or_invalid")
+    try:
+        data = json.loads(raw.decode("utf-8"), parse_float=Decimal,
+                          object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        return validate_record(data)
+    except (UnicodeError, ValueError, RecursionError) as exc:
+        raise PreviewError("invalid_response") from exc
+
+
 def validate_record(data):
     try:
         b=data["bet"]; g=b["game"]
@@ -55,7 +80,7 @@ class HistoricalPreview:
                     if response.status!=200 or response.headers.get_content_type()!="application/json": raise PreviewError("invalid_response")
                     raw=response.read(65537)
                     if len(raw)>65536: raise PreviewError("response_too_large")
-                    result=validate_record(json.loads(raw,parse_float=Decimal))
+                    result=parse_completed_response(raw)
                 self._failures=0
                 return result
             except HTTPError as e:

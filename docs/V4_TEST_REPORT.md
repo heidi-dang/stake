@@ -1,0 +1,14 @@
+# V4 test report — measured results
+
+| PR run | Head | Passed tests | Overall branch-aware | Core branch-aware |
+|---|---|---:|---:|---:|
+| 51614546017 | 18c0542e33784c47fb8ec9af7214276790f10675 | 65 | 69% | not measured |
+| 51698840288 | 5d11290b7c2178e7092c0217cbf28b21bac08ac0 | 73 | 71% | 70% |
+| 51699051268 | 2b248722dbcaafe4fcab3981774ec9ba6913d795 | 77 | 72% | 71% |
+| 51699213627 | fdfef9868f7997d5b20a130f74f989cf0898a52c | 80 | 73% | 73% |
+
+Evidence: GitHub Actions coverage logs, not estimates. Latest measured test runtime 3.815 seconds; the dependency audit and fixed 100,000-event benchmark job passed. Guardian and research verifier reached 100%; storage 95%; worker 94%. Overall and core gates failed.
+
+Targeted local subset (retrieved source files, not a full checkout): 29 tests passed. Browser matrix expanded to desktop Chromium/Firefox/WebKit, Android Chromium emulation, iPhone WebKit emulation and touch-enabled tablet viewport; screenshots are configured as CI artifacts. These matrix results are not yet verified. No physical device testing.
+
+Missing evidence: complete browser matrix, advanced chart interactions, session expiry journey, restart recovery, full deployment, independent security assessment, branch thresholds, and comprehensive failure testing. Tests do not establish absence of all defects.

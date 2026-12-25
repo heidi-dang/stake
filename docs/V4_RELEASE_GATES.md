@@ -20,3 +20,7 @@ New regression results, browser matrix, provider contract, deployment and all re
 Run [51698840288](https://github.com/heidi-dang/stake/actions/runs/51698840288), head 5d11290b7c2178e7092c0217cbf28b21bac08ac0: 73 tests passed in 5.983 seconds. Coverage overall 71%, core 70%; both gates failed. Guardian and research_verify each reached 100% on this run. Dependency audit and existing 100000-event RNG benchmark passed. Browser run not yet verified at the time of this update.
 
 Storage remediation: a dedicated transactional schema version marker, validated pagination, bounded 1 MB record and 64 MiB aggregate verified payload limits, and duplicate-safe concurrent writes. These logical limits do not cap total SQLite file size; deployment requires filesystem quotas.
+
+Run 51699051268 (2b248722dbcaafe4fcab3981774ec9ba6913d795): 77 tests passed, 72% overall / 71% core. Run 51699213627 (fdfef9868f7997d5b20a130f74f989cf0898a52c): 80 tests passed, 73% overall / 73% core. Both gates failed on both runs. No merge.
+
+Latest cycle adds strict historical parser tests and expanded browser matrix/screenshot artifact configuration. These changes require new CI verification. See V4_TEST_REPORT.md and V4_PERFORMANCE_REPORT.md.

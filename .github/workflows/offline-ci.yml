@@ -17,15 +17,33 @@ jobs:
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {profile: desktop-chromium, engine: chromium}
+          - {profile: desktop-firefox, engine: firefox}
+          - {profile: desktop-webkit, engine: webkit}
+          - {profile: android, engine: chromium}
+          - {profile: iphone, engine: webkit}
+          - {profile: tablet, engine: chromium}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt playwright==1.51.0
-      - run: python -m playwright install --with-deps chromium webkit
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
       - run: node --check static/js/offline.js
       - run: PYTHONPATH=. python tests/browser_smoke.py
+        env:
+          GORK_BROWSER_PROFILE: ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-evidence-${{ matrix.profile }}
+          path: browser-evidence/
+          if-no-files-found: warn
   security-performance:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -36,7 +54,11 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pip-audit
       - run: pip-audit -r requirements.txt
-      - run: python -c "from core.research_benchmark import measure; print(measure(100000))"
+      - name: Bounded fixed RNG benchmarks
+        run: |
+          for events in 10000 100000 1000000; do
+            python -m core.research_benchmark --events "$events"
+          done
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

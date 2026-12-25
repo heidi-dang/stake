@@ -1,0 +1,13 @@
+# Changelog
+
+## GORK V4 — unreleased (Project 90+)
+
+- Retain complete bounded synthetic event traces and independently verify accounting and extrema.
+- Revalidate experiment history on retrieval and verify recorded boundary/termination behavior.
+- Add logical verified storage limits, schema version marker, pagination and concurrent persistence tests.
+- Add cooperative cancellation, progress, execution deadline, active duplicate coalescing and automatic polling.
+- Reject ambiguous historical JSON in offline tests; provider remains unverified and disabled by default.
+- Enforce separate 90% overall and 95% core branch-aware coverage gates; add browser matrix and screenshot artifacts.
+- Document actual CI evidence, performance observations and unresolved deployment/security limitations.
+
+Not released. Do not merge until all mandatory gates and residual-risk acceptance are satisfied.
