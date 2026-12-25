@@ -19,4 +19,5 @@ def analyze(runs):
     return {"empirical_var95_vu":float(losses[(95*n+99)//100-1]),
             "worst_five_percent_mean_vu":float(mean(tail)),
             "accounting_verified":True,"sample_count":n,
-            "note":"Empirical tail estimates for capped synthetic trials only."}
+            "sample_sufficient_for_tail_estimate":n>=100,
+            "note":"Descriptive empirical tail summaries only; fewer than 100 trials are insufficient for a meaningful tail estimate."}

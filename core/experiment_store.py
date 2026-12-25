@@ -31,7 +31,10 @@ class ExperimentStore(ResearchStore):
             raise KeyError("Experiment not found")
         if digest(row[0])!=key:
             raise ValueError("Experiment integrity failure")
-        return json.loads(row[0])
+        experiment = json.loads(row[0])
+        from .experiment_report import report
+        report(experiment)
+        return experiment
 
     def list_experiments(self,limit=20):
         if type(limit) is not int or not 1<=limit<=100:
