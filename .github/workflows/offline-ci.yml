@@ -68,7 +68,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt coverage
-      - run: coverage run --branch --source=core,stake_api,the_gork_v2 -m unittest discover -s tests
+      - run: coverage run --branch --source=core,stake_api,the_gork_v2,gork_state -m unittest discover -s tests
       - name: Enforce overall and independent core coverage
         run: |
           status=0

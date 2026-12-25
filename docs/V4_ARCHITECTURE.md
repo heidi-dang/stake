@@ -9,3 +9,5 @@ Private Flask dashboard -> authenticated CSRF-protected endpoints -> bounded Res
 - Fixed RNG validation is separate from bounded balance traces and cannot be treated as balance simulation parity.
 - The browser Research Studio retains a separate legacy synthetic model; this is not the single authoritative engine required for release.
 - Historical preview is disabled by default and provider contract unverified; no real-money endpoints are enabled.
+
+Legacy retirement: default-branch code search found core.schemas used only by gork_state; no references to gork_state or core.utils imports were returned. The PR diff did not introduce consumers. These former financial request contracts, mutable live runtime state and prediction/seed helper implementations have been replaced with explicit fail-closed shims. Generic EMA arithmetic remains. This intentionally removes obsolete functionality rather than excluding it from coverage. Unseen external consumers of the old names will fail closed. Full repository reference audit remains outstanding.

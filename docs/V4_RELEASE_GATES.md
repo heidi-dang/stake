@@ -24,3 +24,5 @@ Storage remediation: a dedicated transactional schema version marker, validated 
 Run 51699051268 (2b248722dbcaafe4fcab3981774ec9ba6913d795): 77 tests passed, 72% overall / 71% core. Run 51699213627 (fdfef9868f7997d5b20a130f74f989cf0898a52c): 80 tests passed, 73% overall / 73% core. Both gates failed on both runs. No merge.
 
 Latest cycle adds strict historical parser tests and expanded browser matrix/screenshot artifact configuration. These changes require new CI verification. See V4_TEST_REPORT.md and V4_PERFORMANCE_REPORT.md.
+
+Run 51699572689 (84988b19cb8c7c9f6d482dee6c4b26c44a0dc24d): 83 Python tests passed, 74% overall / 73% core. Both fail. Dormant live-interface code retirement is an explicit safety change, not a coverage exclusion; coverage source now also includes gork_state. Re-evaluate on next CI run.

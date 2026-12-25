@@ -12,3 +12,5 @@ Evidence: GitHub Actions coverage logs, not estimates. Latest measured test runt
 Targeted local subset (retrieved source files, not a full checkout): 29 tests passed. Browser matrix expanded to desktop Chromium/Firefox/WebKit, Android Chromium emulation, iPhone WebKit emulation and touch-enabled tablet viewport; screenshots are configured as CI artifacts. These matrix results are not yet verified. No physical device testing.
 
 Missing evidence: complete browser matrix, advanced chart interactions, session expiry journey, restart recovery, full deployment, independent security assessment, branch thresholds, and comprehensive failure testing. Tests do not establish absence of all defects.
+
+Run 51699572689, head 84988b19cb8c7c9f6d482dee6c4b26c44a0dc24d: 83 tests passed in 4.182s; overall 74%, core 73%, gates failed. Security-performance job passed. Tablet browser job succeeded, artifacts observed for tablet (17813633314) and Android (17814760665); the remaining browser jobs were not all complete when inspected.

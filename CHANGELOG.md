@@ -11,3 +11,5 @@
 - Document actual CI evidence, performance observations and unresolved deployment/security limitations.
 
 Not released. Do not merge until all mandatory gates and residual-risk acceptance are satisfied.
+
+- Retire dormant financial request schemas, legacy mutable state and outcome-derivation/seed-generation helpers; preserve explicit rejecting shims. Add gork_state to coverage scope.
