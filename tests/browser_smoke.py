@@ -113,6 +113,8 @@ def exercise(browser, options, mobile=False, profile='default'):
     assert len(values)==result["wins"]+result["losses"]+1
     assert values[-1]==int(result["final_balance"])
     check_overflow()
+    page.get_by_role("button",name="Refresh job journal").click()
+    expect(page.locator("#v4-job-selected option").first).to_contain_text("complete")
     capture("v4-verified-research")
     page.get_by_role("button",name="Release finished job").click()
     expect(page.get_by_text("No active job", exact=True)).to_be_visible()

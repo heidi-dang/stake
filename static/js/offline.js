@@ -32,12 +32,12 @@ function historyPage(){return head("Research history","Review research performed
 function audit(){return head("Audit centre","Review the application safety boundaries and research limitations.")+'<div class="bento">'+card("Safety controls",'<div class="list">'+[["Legacy financial endpoints","Disabled"],["External connections","Same-origin only"],["Research model","Fixed synthetic"],["Local access","Authentication and CSRF required"]].map(([a,b])=>'<div class="listrow"><div class="listicon">✓</div><div class="grow"><h3>'+a+'</h3><p>'+b+'</p></div></div>').join("")+'</div>',6,badge("Offline","safe"))+card("Verification limitations",note("<strong>Not a production certification.</strong> Historical platform parity and deployment isolation require independent validation; these cannot be inferred from a matching synthetic fixture."),6)+card("Latest study controls",latest?'<p>Cap violations: '+latest.loss_cap_violations+' / '+latest.replications+'</p><p class="small muted">Loss-limit stops: '+pct(latest.loss_limit_stop_fraction)+'</p>':'<p class="muted">Run a study to populate monitoring results.</p>',12)+'</div>'}
 let historicalPreview=null,labResult=null,apiDiagnostics=null;
 let v3Result=null;
-let v4Job=null,v4Status=null,v4History=[],v4Report=null,v4Busy=false,v4Timer=null,v4Epoch=0,v4Selected="",v4Plot=null,v4Record=null,v4Range=null,v4Cursor=0;
+let v4Job=null,v4Status=null,v4History=[],v4Jobs=[],v4Report=null,v4Busy=false,v4Timer=null,v4Epoch=0,v4Selected="",v4Plot=null,v4Record=null,v4Range=null,v4Cursor=0;
 const v4Terminal=()=>["complete","cancelled","failed"].includes(v4Status?.status);
 function v4Panel(){
  const finished=v4Terminal();
  const progress=v4Status?.event_budget?'<p class="small">Events processed: '+esc(v4Status.events_processed)+' / '+esc(v4Status.event_budget)+'</p><progress aria-label="Events processed" max="'+esc(v4Status.event_budget)+'" value="'+esc(v4Status.events_processed)+'"></progress>':"";
- return card("V4 verified research",'<p class="small muted">Fixed offline experiment. Database configuration required.</p><div class="v4-controls">'+btn("Submit experiment","v4-submit",true,v4Busy||!!v4Job)+btn("Check status","v4-status",false,v4Busy||!v4Job)+btn("Cancel job","v4-cancel",false,v4Busy||!v4Job||finished)+btn("Release finished job","v4-discard",false,v4Busy||!v4Job||!finished)+btn("Refresh saved history","v4-list",false,v4Busy)+'</div><p role="status">'+esc(v4Status?.status||"No active job")+'</p>'+progress+(v4Status?.result?'<p>Verified experiment: '+esc(v4Status.result.experiment_id)+'</p>':"")+'<label for="v4-selected">Saved experiment</label><select id="v4-selected">'+v4History.map(id=>'<option value="'+esc(id)+'" '+(id===v4Selected?'selected':'')+'>'+esc(id.slice(0,16))+'</option>').join("")+'</select>'+btn("Analyse selected experiment","v4-report",false,v4Busy||!v4History.length)+(v4Report?'<div class="tablebox"><pre>'+esc(JSON.stringify(v4Report,null,2))+'</pre></div>':""),12)+v4ChartPanel();
+ return card("V4 verified research",'<p class="small muted">Fixed offline experiment. Database configuration required.</p><div class="v4-controls">'+btn("Submit experiment","v4-submit",true,v4Busy||!!v4Job)+btn("Check status","v4-status",false,v4Busy||!v4Job)+btn("Cancel job","v4-cancel",false,v4Busy||!v4Job||finished)+btn("Release finished job","v4-discard",false,v4Busy||!v4Job||!finished)+btn("Refresh saved history","v4-list",false,v4Busy)+btn("Refresh job journal","v4-job-list",false,v4Busy)+'</div>'+(v4Jobs.length?'<label for="v4-job-selected">Recent job journal</label><select id="v4-job-selected">'+v4Jobs.map(job=>'<option value="'+esc(job.id)+'">'+esc(job.status)+' · '+esc(job.id.slice(0,12))+'</option>').join("")+'</select>'+btn("Inspect saved job","v4-job-load",false,v4Busy||!!v4Job&&!finished):"")+'<p role="status">'+esc(v4Status?.status||"No active job")+'</p>'+progress+(v4Status?.result?'<p>Verified experiment: '+esc(v4Status.result.experiment_id)+'</p>':"")+'<label for="v4-selected">Saved experiment</label><select id="v4-selected">'+v4History.map(id=>'<option value="'+esc(id)+'" '+(id===v4Selected?'selected':'')+'>'+esc(id.slice(0,16))+'</option>').join("")+'</select>'+btn("Analyse selected experiment","v4-report",false,v4Busy||!v4History.length)+(v4Report?'<div class="tablebox"><pre>'+esc(JSON.stringify(v4Report,null,2))+'</pre></div>':""),12)+v4ChartPanel();
 }
 
 function v4ChartPanel(){
@@ -117,14 +117,16 @@ async function v4Action(a,config={}){
   }
   v4Cursor=Math.min(v4Range[1],Math.max(v4Range[0],v4Cursor));v4Render();return;
  }
- const selected=$("v4-selected")?.value||v4Selected,ticket=v4Epoch;
+ const selected=$("v4-selected")?.value||v4Selected,selectedJob=$("v4-job-selected")?.value,ticket=v4Epoch;
  v4Busy=true;v4Render();
  try{
   const history=a==="v4-list"||a==="v4-report";
-  const body=a==="v4-submit"?{action:"submit",config}:a==="v4-list"?{action:"list"}:a==="v4-report"?{action:"report",id:selected}:{action:a.slice(3),id:v4Job};
+  const body=a==="v4-job-list"?{action:"list"}:a==="v4-job-load"?{action:"status",id:selectedJob}:a==="v4-submit"?{action:"submit",config}:a==="v4-list"?{action:"list"}:a==="v4-report"?{action:"report",id:selected}:{action:a.slice(3),id:v4Job};
   const d=await post(history?"/api/v1/verified-history":"/api/v1/research-jobs",body);
   if(!authenticated||ticket!==v4Epoch)return;
   if(a==="v4-submit"){v4Job=d.id;v4Status={status:"submitted"};v4Plot=v4Record=v4Report=v4Range=null}
+  if(a==="v4-job-list")v4Jobs=d.jobs;
+  if(a==="v4-job-load"){v4Job=selectedJob;v4Status=d;v4Plot=v4Record=v4Report=v4Range=null}
   if(a==="v4-status"){
    v4Status=d;
    const id=d.result?.experiment_id;
@@ -138,7 +140,7 @@ async function v4Action(a,config={}){
    }
   }
   if(a==="v4-cancel")v4Status={...v4Status,status:d.cancelled?"cancelling":"Awaiting final status"};
-  if(a==="v4-discard"){v4Job=null;v4Status=null}
+  if(a==="v4-discard"){v4Jobs=v4Jobs.filter(job=>job.id!==v4Job);v4Job=null;v4Status=null}
   if(a==="v4-list"){v4History=d.records;if(!v4History.includes(v4Selected)){v4Selected=v4History[0]||"";v4Plot=v4Record=v4Report=v4Range=null}}
   if(a==="v4-report"){
    const stored=await post("/api/v1/verified-history",{action:"get",id:selected});
@@ -192,7 +194,7 @@ if(a==="analyst-json")exportData({text:draft,mode:analystMode},"gork-analysis.js
 if(a.startsWith("analyst-version-")){draft=versions[Number(a.slice("analyst-version-".length))]??draft;render()}
 });
 function render(){nav();$("view").innerHTML=renderers[route]()+'<p class="footerline">GORK · Offline research · Virtual units only</p>';requestAnimationFrame(()=>{drawCharts();drawV4Charts()})}
-function resetData(){clearTimeout(v4Timer);v4Timer=null;v4Epoch++;v4Busy=false;v4Selected="";v4Plot=v4Record=v4Range=null;v4Cursor=0;v4Job=v4Status=v4Report=null;v4History=[];studioReset();v3Result=null;historicalPreview=labResult=apiDiagnostics=null;draft=original="";versions=[];latest=baseline=verified=null;records=[];recordId=0;filter="all";query=""}
+function resetData(){clearTimeout(v4Timer);v4Timer=null;v4Epoch++;v4Busy=false;v4Selected="";v4Plot=v4Record=v4Range=null;v4Cursor=0;v4Job=v4Status=v4Report=null;v4History=[];v4Jobs=[];studioReset();v3Result=null;historicalPreview=labResult=apiDiagnostics=null;draft=original="";versions=[];latest=baseline=verified=null;records=[];recordId=0;filter="all";query=""}
 function expire(){version++;csrf="";authenticated=false;busy=false;resetData();go("login")}
 async function requestJSON(path,options={}){const response=await fetch(path,{credentials:"same-origin",cache:"no-store",...options});let data;try{data=await response.json()}catch{throw Error("Invalid server response")};if(response.status===401&&path!=="/login"){expire();throw Error("Session expired. Sign in again.")}if(!response.ok)throw Error(data.error||"Request failed ("+response.status+")");return data}
 function post(path,body){return requestJSON(path,{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:JSON.stringify(body)})}

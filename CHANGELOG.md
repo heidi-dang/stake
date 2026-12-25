@@ -19,3 +19,7 @@ Not released. Do not merge until all mandatory gates and residual-risk acceptanc
 - Migrate Research Studio from separate browser execution to authoritative offline server jobs; remove obsolete local simulation controls and change Studio export to verified experiment/report.
 
 - Add transactional job metadata and fail-closed interrupted-job recovery, including v1-to-v2 schema migration and atomic completion.
+
+- Hard-disable unverified external transport at both gateway and client, add strict candidate completed-record fixture identity/schema checks and offline HTTP/network failure tests.
+- Restrict database and backup permissions and add test-environment restart/restore and session-revocation regression.
+- Surface recent durable jobs in the browser with explicit status inspection.

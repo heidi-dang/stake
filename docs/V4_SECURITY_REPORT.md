@@ -7,7 +7,12 @@ Reference: OWASP ASVS 5.0.0 (https://asvs.owasp.org/downloads/). This is a scope
 - XSS/CSP: self-only script/style/connect, frame denial, nosniff. Dynamic rendering escapes several data fields; complete browser regression and DOM sink review open.
 - Limits: 8 KiB request cap, login throttling, bounded queue and trace, record count/byte limit. No production reverse-proxy rate policy or filesystem quota proven.
 - SQL/path: inspected verified storage uses parameterized queries, configured local DB path, bounded pagination. Backup destination is operator-supplied; operator-only execution and restrictive permissions required.
-- SSRF/subprocess: hardcoded HTTPS historical destination, default SSL context, no redirects, credential isolated subprocess environment, time/size bounds. Provider compatibility and full response identity unverified; keep disabled. No live provider request made.
+- SSRF/subprocess: hardcoded HTTPS historical destination, default SSL context, no redirects, credential isolated subprocess environment, time/size bounds. Provider compatibility remains unverified; the candidate fixture enforces identity/schema and the transport is hard-disabled in production source. No live provider request made.
 - Secrets/errors: credentials only from server environment; generic research failures; no verified secret scan or deployment secret management yet. Security event logging (ASVS V16.3) not complete.
 - Dependencies: pip-audit succeeded in run 51699213627; this is not evidence of independent application security.
-- Open release blockers: no complete threat-model validation, high-severity issues cannot yet be ruled out, no complete dependency/secret/static-analysis/deployment evidence, and branch coverage fails.
+- Open release blockers: no complete threat-model validation, high-severity issues cannot yet be ruled out, no complete dependency/secret/static-analysis/deployment evidence, and deployment verification remain open. Both branch coverage gates now pass at run 51700994193.
+
+
+Run [51700994193](https://github.com/heidi-dang/stake/actions/runs/51700994193), head `7329bd48de69ea6f1d55412db532321bee430223`: 106 Python tests passed (4.259 s test job; 5.526 s coverage job); 93% overall and 95% core combined branch-aware coverage. All six Playwright profiles and security-performance succeeded. pip-audit reported no known vulnerabilities. Screenshot artifact IDs: Android 17815252556, desktop WebKit 17815191669, desktop Firefox 17814812755, desktop Chromium 17814757672, iPhone 17814592593, tablet 17814363645. These are browser emulations, not physical-device tests.
+
+Database and backups are owner-only; restored application and replacement sessions exercised in a test environment. No independent security certification or complete high/critical finding clearance claimed.
