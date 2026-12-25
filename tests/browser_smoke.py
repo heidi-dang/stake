@@ -150,16 +150,31 @@ def exercise(browser, options, mobile=False, profile='default'):
     page.get_by_label("Number of simulated events").fill("100")
     page.get_by_role("button",name="Start",exact=True).click()
     expect(page.locator("#studio-status")).to_contain_text("complete",timeout=15000)
-    expect(page.locator("#studio-chart")).to_be_visible()
+    expect(page.locator("#v4-balance-chart")).to_be_visible(timeout=15000)
     with page.expect_download() as studio_download:
         page.get_by_role("button",name="Export experiment").click()
     studio=json.loads(Path(studio_download.value.path()).read_text())
-    assert studio["events"]==studio["wins"]+studio["losses"]
-    assert studio["cumulative_net"]==studio["wins"]-studio["losses"]
-    assert studio["chart_points"][0]=={"event":0,"net":0}
-    assert studio["chart_points"][-1]=={"event":studio["events"],"net":studio["cumulative_net"]}
+    trace=studio["experiment"]["result"]
+    assert studio["experiment"]["config"]["bets_to_simulate"]==100
+    assert len(trace["equity_curve"])==trace["wins"]+trace["losses"]+1
+    assert trace["equity_curve"][0]["value"]==trace["starting_balance"]
+    assert trace["equity_curve"][-1]["value"]==trace["final_balance"]
+    assert studio["report"]["accounting_verified"] and studio["report"]["limits_verified"]
     check_overflow()
     capture("studio")
+    # A second local authentication revokes the first session server-side.
+    replacement=browser.new_context(ignore_https_errors=True)
+    try:
+        response=replacement.request.post(origin+"/login",data={"username":"browser-test-user","password":"browser-test-only"})
+        assert response.status==200
+        page.get_by_role("button",name="Check status",exact=True).click()
+        expect(page.get_by_role("heading",name="Welcome to GORK.")).to_be_visible(timeout=15000)
+    finally:
+        replacement.close()
+    page.get_by_label("Local username").fill("browser-test-user")
+    page.get_by_label("Local password").fill("browser-test-only")
+    page.get_by_role("button",name="Sign in",exact=True).click()
+    expect(page.get_by_role("heading",name="Research overview")).to_be_visible()
     page.locator("#profile").click()
     expect(page.get_by_role("button",name="Sign out")).to_be_visible()
     page.get_by_role("button",name="Sign out").click()
