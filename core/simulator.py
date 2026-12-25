@@ -4,7 +4,7 @@ from decimal import Decimal
 from .ledger import units, settle
 from .guardian import stop_reason, reconcile
 
-def run_simulation_internal(data, engine_class=None):
+def run_simulation_internal(data, engine_class=None, *, checkpoint=None):
     allowed = {"starting_balance", "bets_to_simulate", "seed", "loss_cap"}
     if not isinstance(data, dict) or set(data) - allowed:
         raise ValueError("Unsupported simulation parameters")
@@ -26,6 +26,8 @@ def run_simulation_internal(data, engine_class=None):
     curve = [{"time": 0, "value": str(start)}]
     reason = "event_limit"
     for i in range(count):
+        if checkpoint is not None:
+            checkpoint(i)
         blocked = stop_reason(balance, start, cap, peak, i)
         if blocked:
             reason = blocked
@@ -43,6 +45,8 @@ def run_simulation_internal(data, engine_class=None):
         if balance <= start - cap:
             reason = "capital_loss_limit"
             break
+    if checkpoint is not None:
+        checkpoint(wins + losses)
     return {"mode": "synthetic_offline", "unit": "VU", "seed": seed,
             "starting_balance": str(start), "final_balance": str(balance),
             "wins": wins, "losses": losses, "peak_balance": str(peak),

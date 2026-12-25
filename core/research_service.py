@@ -4,10 +4,10 @@ from .simulator import run_simulation_internal
 from .research_verify import verify_result
 from .oracle import analyze
 
-def execute(config: ResearchConfig):
+def execute(config: ResearchConfig, *, checkpoint=None):
     if not isinstance(config, ResearchConfig):
         raise ValueError("ResearchConfig required")
-    result = run_simulation_internal(config.payload())
+    result = run_simulation_internal(config.payload(), checkpoint=checkpoint)
     verification = verify_result(result)
     return {"schema_version":1,"mode":"synthetic_offline",
             "config":config.payload(),"result":result,

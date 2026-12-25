@@ -32,27 +32,49 @@ function historyPage(){return head("Research history","Review research performed
 function audit(){return head("Audit centre","Review the application safety boundaries and research limitations.")+'<div class="bento">'+card("Safety controls",'<div class="list">'+[["Legacy financial endpoints","Disabled"],["External connections","Same-origin only"],["Research model","Fixed synthetic"],["Local access","Authentication and CSRF required"]].map(([a,b])=>'<div class="listrow"><div class="listicon">✓</div><div class="grow"><h3>'+a+'</h3><p>'+b+'</p></div></div>').join("")+'</div>',6,badge("Offline","safe"))+card("Verification limitations",note("<strong>Not a production certification.</strong> Historical platform parity and deployment isolation require independent validation; these cannot be inferred from a matching synthetic fixture."),6)+card("Latest study controls",latest?'<p>Cap violations: '+latest.loss_cap_violations+' / '+latest.replications+'</p><p class="small muted">Loss-limit stops: '+pct(latest.loss_limit_stop_fraction)+'</p>':'<p class="muted">Run a study to populate monitoring results.</p>',12)+'</div>'}
 let historicalPreview=null,labResult=null,apiDiagnostics=null;
 let v3Result=null;
-let v4Job=null,v4Status=null,v4History=[],v4Report=null,v4Busy=false;
+let v4Job=null,v4Status=null,v4History=[],v4Report=null,v4Busy=false,v4Timer=null,v4Epoch=0,v4Selected="";
+const v4Terminal=()=>["complete","cancelled","failed"].includes(v4Status?.status);
 function v4Panel(){
- return card("V4 verified research",'<p class="small muted">Fixed offline experiment. Database configuration required.</p><div class="v4-controls">'+btn("Submit experiment","v4-submit",true,v4Busy||!!v4Job)+btn("Check status","v4-status",false,v4Busy||!v4Job)+btn("Cancel queued job","v4-cancel",false,v4Busy||!v4Job)+btn("Release finished job","v4-discard",false,v4Busy||!v4Job)+btn("Refresh saved history","v4-list",false,v4Busy)+'</div><p role="status">'+esc(v4Status?.status||"No active job")+'</p>'+ (v4Status?.result?'<p>Verified experiment: '+esc(v4Status.result.experiment_id)+'</p>':"")+'<label for="v4-selected">Saved experiment</label><select id="v4-selected">'+v4History.map(id=>'<option value="'+esc(id)+'">'+esc(id.slice(0,16))+'</option>').join("")+'</select>'+btn("Analyse selected experiment","v4-report",false,v4Busy||!v4History.length)+(v4Report?'<div class="tablebox"><pre>'+esc(JSON.stringify(v4Report,null,2))+'</pre></div>':""),12);
+ const finished=v4Terminal();
+ const progress=v4Status?.event_budget?'<p class="small">Events processed: '+esc(v4Status.events_processed)+' / '+esc(v4Status.event_budget)+'</p><progress aria-label="Events processed" max="'+esc(v4Status.event_budget)+'" value="'+esc(v4Status.events_processed)+'"></progress>':"";
+ return card("V4 verified research",'<p class="small muted">Fixed offline experiment. Database configuration required.</p><div class="v4-controls">'+btn("Submit experiment","v4-submit",true,v4Busy||!!v4Job)+btn("Check status","v4-status",false,v4Busy||!v4Job)+btn("Cancel job","v4-cancel",false,v4Busy||!v4Job||finished)+btn("Release finished job","v4-discard",false,v4Busy||!v4Job||!finished)+btn("Refresh saved history","v4-list",false,v4Busy)+'</div><p role="status">'+esc(v4Status?.status||"No active job")+'</p>'+progress+(v4Status?.result?'<p>Verified experiment: '+esc(v4Status.result.experiment_id)+'</p>':"")+'<label for="v4-selected">Saved experiment</label><select id="v4-selected">'+v4History.map(id=>'<option value="'+esc(id)+'" '+(id===v4Selected?'selected':'')+'>'+esc(id.slice(0,16))+'</option>').join("")+'</select>'+btn("Analyse selected experiment","v4-report",false,v4Busy||!v4History.length)+(v4Report?'<div class="tablebox"><pre>'+esc(JSON.stringify(v4Report,null,2))+'</pre></div>':""),12);
 }
-document.addEventListener("click",async e=>{
- const a=e.target.closest("button")?.dataset.action;
- if(!authenticated||v4Busy||!a?.startsWith("v4-"))return;
- const selected=$("v4-selected")?.value,ticket=version;
- v4Busy=true;render();
+function v4Render(){if(route==="researchv3")render()}
+function v4Schedule(){
+ clearTimeout(v4Timer);v4Timer=null;
+ if(!authenticated||!v4Job||v4Terminal()||v4Status?.status==="poll_error")return;
+ v4Timer=setTimeout(async()=>{
+  if(v4Busy){v4Schedule();return}
+  await v4Action("v4-status");
+ },1000);
+}
+async function v4Action(a){
+ if(!authenticated||v4Busy)return;
+ const selected=$("v4-selected")?.value||v4Selected,ticket=v4Epoch;
+ v4Busy=true;v4Render();
  try{
   const history=a==="v4-list"||a==="v4-report";
   const body=a==="v4-submit"?{action:"submit",config:{}}:a==="v4-list"?{action:"list"}:a==="v4-report"?{action:"report",id:selected}:{action:a.slice(3),id:v4Job};
   const d=await post(history?"/api/v1/verified-history":"/api/v1/research-jobs",body);
-  if(!authenticated||ticket!==version)return;
+  if(!authenticated||ticket!==v4Epoch)return;
   if(a==="v4-submit"){v4Job=d.id;v4Status={status:"submitted"}}
-  if(a==="v4-status")v4Status=d;
-  if(a==="v4-cancel")v4Status={status:d.cancelled?"cancelled":"Already running or finished"};
+  if(a==="v4-status"){
+   v4Status=d;
+   const id=d.result?.experiment_id;
+   if(id&&!v4History.includes(id)){v4History=[id,...v4History];v4Selected=id}
+  }
+  if(a==="v4-cancel")v4Status={...v4Status,status:d.cancelled?"cancelling":"Awaiting final status"};
   if(a==="v4-discard"){v4Job=null;v4Status=null}
-  if(a==="v4-list")v4History=d.records;
+  if(a==="v4-list"){v4History=d.records;if(!v4History.includes(v4Selected))v4Selected=v4History[0]||""}
   if(a==="v4-report")v4Report=d;
- }catch(err){notify(err.message)}finally{v4Busy=false;render()}
+ }catch(err){
+  if(ticket===v4Epoch&&authenticated){notify(err.message);if(a==="v4-status"){v4Status={status:"poll_error"}}}
+ }finally{if(ticket===v4Epoch){v4Busy=false;v4Render();v4Schedule()}}
+}
+document.addEventListener("change",e=>{if(e.target.id==="v4-selected")v4Selected=e.target.value});
+document.addEventListener("click",e=>{
+ const a=e.target.closest("button")?.dataset.action;
+ if(a?.startsWith("v4-"))void v4Action(a);
 });
 function v3Panel(){return v4Panel()+card("Legendary V3 research",'<p class="small muted">Fixed offline RNG validation and theoretical benchmarks. Persistent storage requires server configuration.</p>'+btn("Run fixed research","v3-record",true,busy||!authenticated)+btn("Saved experiments","v3-list",false,busy||!authenticated)+btn("Theoretical benchmarks","v3-benchmark",false,busy||!authenticated)+'<form id="v3-form"><label for="v3-id">Experiment ID</label><input id="v3-id" name="id" required maxlength="64"><button class="btn" '+(busy||!authenticated?"disabled":"")+'>Retrieve experiment</button></form><form id="v3-compare"><label for="v3-first">First experiment ID</label><input id="v3-first" name="first" required maxlength="64"><label for="v3-second">Second experiment ID</label><input id="v3-second" name="second" required maxlength="64"><button class="btn" '+(busy||!authenticated?"disabled":"")+'>Compare experiments</button></form>'+(v3Result?'<div class="tablebox"><pre>'+esc(JSON.stringify(v3Result,null,2))+'</pre></div>'+btn("Export research","v3-export"):""),12)}
 function researchv3(){const r=v3Result?.result;return head("Legendary V3 research","Offline statistical validation and saved experiments.")+'<div class="bento">'+kpi("≋","Observed outcomes",r?format(r.events):"—","Fixed synthetic sample")+kpi("◇","Observed wins",r?format(r.wins):"—","Not a financial result")+kpi("⊞","Statistical Z-score",r?format(r.z_score):"—","Descriptive only")+kpi("⊘","Real-money access","None","Offline by design")+v3Panel()+card("Convergence checkpoints",r?.checkpoints?'<div class="tablebox"><table><thead><tr><th>Events</th><th>Wins</th><th>Win rate</th></tr></thead><tbody>'+r.checkpoints.map(c=>'<tr><td>'+esc(c.events)+'</td><td>'+esc(c.wins)+'</td><td>'+esc((100*c.win_rate).toFixed(3))+'%</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">Retrieve or run a fixed experiment.</div>',12)+'</div>'}
@@ -121,7 +143,7 @@ if(a==="analyst-json")exportData({text:draft,mode:analystMode},"gork-analysis.js
 if(a.startsWith("analyst-version-")){draft=versions[Number(a.slice("analyst-version-".length))]??draft;render()}
 });
 function render(){nav();$("view").innerHTML=renderers[route]()+'<p class="footerline">GORK · Offline research · Virtual units only</p>';requestAnimationFrame(()=>{drawCharts();studioChart()})}
-function resetData(){v4Job=v4Status=v4Report=null;v4History=[];studioReset();v3Result=null;historicalPreview=labResult=apiDiagnostics=null;draft=original="";versions=[];latest=baseline=verified=null;records=[];recordId=0;filter="all";query=""}
+function resetData(){clearTimeout(v4Timer);v4Timer=null;v4Epoch++;v4Busy=false;v4Selected="";v4Job=v4Status=v4Report=null;v4History=[];studioReset();v3Result=null;historicalPreview=labResult=apiDiagnostics=null;draft=original="";versions=[];latest=baseline=verified=null;records=[];recordId=0;filter="all";query=""}
 function expire(){version++;csrf="";authenticated=false;busy=false;resetData();go("login")}
 async function requestJSON(path,options={}){const response=await fetch(path,{credentials:"same-origin",cache:"no-store",...options});let data;try{data=await response.json()}catch{throw Error("Invalid server response")};if(response.status===401&&path!=="/login"){expire();throw Error("Session expired. Sign in again.")}if(!response.ok)throw Error(data.error||"Request failed ("+response.status+")");return data}
 function post(path,body){return requestJSON(path,{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:JSON.stringify(body)})}
