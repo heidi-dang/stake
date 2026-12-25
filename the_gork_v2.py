@@ -226,8 +226,10 @@ def create_app():
         if not isinstance(data,dict):
             return jsonify(error="Invalid request"),400
         action=data.get("action")
-        if action=="list" and set(data)=={"action"}:
-            pass
+        if action=="list" and set(data).issubset({"action","limit","offset"}):
+            limit, offset = data.get("limit",20), data.get("offset",0)
+            if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or not 0 <= offset <= 10000:
+                return jsonify(error="Invalid history pagination"),400
         elif action in ("get","report") and set(data)=={"action","id"}:
             key=data["id"]
             if not isinstance(key,str) or len(key)!=64 or any(c not in "0123456789abcdef" for c in key):
@@ -240,7 +242,7 @@ def create_app():
         try:
             store=ExperimentStore(path)
             if action=="list":
-                return jsonify(records=store.list_experiments())
+                return jsonify(records=store.list_experiments(limit, offset))
             if action=="get":
                 return jsonify(result=store.get_experiment(key))
             return jsonify(store.describe_experiment(key))

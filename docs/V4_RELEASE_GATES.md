@@ -16,3 +16,7 @@ Run [51614546017](https://github.com/heidi-dang/stake/actions/runs/51614546017),
 Baseline defect: sparse 100-event checkpoints were accepted by Oracle despite unverified extrema. Remediation: retain each bounded event, independently recompute settlement counts, balance, peak and maximum drawdown, and verify safety at every stored event. Historical sparse V4 records now fail closed; keep backups and regenerate synthetic records rather than fabricate missing events. Retrieval revalidates records even if their stored content digest matches.
 
 New regression results, browser matrix, provider contract, deployment and all remaining gates must be verified before merge. No production score or independent certification is claimed.
+
+Run [51698840288](https://github.com/heidi-dang/stake/actions/runs/51698840288), head 5d11290b7c2178e7092c0217cbf28b21bac08ac0: 73 tests passed in 5.983 seconds. Coverage overall 71%, core 70%; both gates failed. Guardian and research_verify each reached 100% on this run. Dependency audit and existing 100000-event RNG benchmark passed. Browser run not yet verified at the time of this update.
+
+Storage remediation: a dedicated transactional schema version marker, validated pagination, bounded 1 MB record and 64 MiB aggregate verified payload limits, and duplicate-safe concurrent writes. These logical limits do not cap total SQLite file size; deployment requires filesystem quotas.

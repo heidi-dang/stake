@@ -25,3 +25,9 @@ class VerifiedHistoryTests(unittest.TestCase):
                 self.assertTrue(client.post(url,json={"action":"report","id":key},headers=headers).json["accounting_verified"])
                 self.assertEqual(client.post(url,json={"action":"get","id":"bad"},headers=headers).status_code,400)
                 self.assertEqual(client.post(url,json={"action":"get","id":"0"*64},headers=headers).status_code,404)
+                self.assertEqual(client.post(url,json={"action":"list","limit":1,"offset":0},headers=headers).json["records"],[key])
+                self.assertEqual(client.post(url,json={"action":"list","limit":1,"offset":1},headers=headers).json["records"],[])
+                for data in ({"action":"list","limit":0}, {"action":"list","offset":True},
+                             {"action":"list","unknown":1}, {"action":"get","id":key,"extra":1}):
+                    self.assertEqual(client.post(url,json=data,headers=headers).status_code,400)
+                self.assertEqual(client.post(url,json={"action":"get","id":key},headers=headers).json["result"]["config"]["seed"],42)
