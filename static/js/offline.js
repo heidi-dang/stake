@@ -32,13 +32,70 @@ function historyPage(){return head("Research history","Review research performed
 function audit(){return head("Audit centre","Review the application safety boundaries and research limitations.")+'<div class="bento">'+card("Safety controls",'<div class="list">'+[["Legacy financial endpoints","Disabled"],["External connections","Same-origin only"],["Research model","Fixed synthetic"],["Local access","Authentication and CSRF required"]].map(([a,b])=>'<div class="listrow"><div class="listicon">✓</div><div class="grow"><h3>'+a+'</h3><p>'+b+'</p></div></div>').join("")+'</div>',6,badge("Offline","safe"))+card("Verification limitations",note("<strong>Not a production certification.</strong> Historical platform parity and deployment isolation require independent validation; these cannot be inferred from a matching synthetic fixture."),6)+card("Latest study controls",latest?'<p>Cap violations: '+latest.loss_cap_violations+' / '+latest.replications+'</p><p class="small muted">Loss-limit stops: '+pct(latest.loss_limit_stop_fraction)+'</p>':'<p class="muted">Run a study to populate monitoring results.</p>',12)+'</div>'}
 let historicalPreview=null,labResult=null,apiDiagnostics=null;
 let v3Result=null;
-let v4Job=null,v4Status=null,v4History=[],v4Report=null,v4Busy=false,v4Timer=null,v4Epoch=0,v4Selected="";
+let v4Job=null,v4Status=null,v4History=[],v4Report=null,v4Busy=false,v4Timer=null,v4Epoch=0,v4Selected="",v4Plot=null,v4Record=null,v4Range=null,v4Cursor=0;
 const v4Terminal=()=>["complete","cancelled","failed"].includes(v4Status?.status);
 function v4Panel(){
  const finished=v4Terminal();
  const progress=v4Status?.event_budget?'<p class="small">Events processed: '+esc(v4Status.events_processed)+' / '+esc(v4Status.event_budget)+'</p><progress aria-label="Events processed" max="'+esc(v4Status.event_budget)+'" value="'+esc(v4Status.events_processed)+'"></progress>':"";
- return card("V4 verified research",'<p class="small muted">Fixed offline experiment. Database configuration required.</p><div class="v4-controls">'+btn("Submit experiment","v4-submit",true,v4Busy||!!v4Job)+btn("Check status","v4-status",false,v4Busy||!v4Job)+btn("Cancel job","v4-cancel",false,v4Busy||!v4Job||finished)+btn("Release finished job","v4-discard",false,v4Busy||!v4Job||!finished)+btn("Refresh saved history","v4-list",false,v4Busy)+'</div><p role="status">'+esc(v4Status?.status||"No active job")+'</p>'+progress+(v4Status?.result?'<p>Verified experiment: '+esc(v4Status.result.experiment_id)+'</p>':"")+'<label for="v4-selected">Saved experiment</label><select id="v4-selected">'+v4History.map(id=>'<option value="'+esc(id)+'" '+(id===v4Selected?'selected':'')+'>'+esc(id.slice(0,16))+'</option>').join("")+'</select>'+btn("Analyse selected experiment","v4-report",false,v4Busy||!v4History.length)+(v4Report?'<div class="tablebox"><pre>'+esc(JSON.stringify(v4Report,null,2))+'</pre></div>':""),12);
+ return card("V4 verified research",'<p class="small muted">Fixed offline experiment. Database configuration required.</p><div class="v4-controls">'+btn("Submit experiment","v4-submit",true,v4Busy||!!v4Job)+btn("Check status","v4-status",false,v4Busy||!v4Job)+btn("Cancel job","v4-cancel",false,v4Busy||!v4Job||finished)+btn("Release finished job","v4-discard",false,v4Busy||!v4Job||!finished)+btn("Refresh saved history","v4-list",false,v4Busy)+'</div><p role="status">'+esc(v4Status?.status||"No active job")+'</p>'+progress+(v4Status?.result?'<p>Verified experiment: '+esc(v4Status.result.experiment_id)+'</p>':"")+'<label for="v4-selected">Saved experiment</label><select id="v4-selected">'+v4History.map(id=>'<option value="'+esc(id)+'" '+(id===v4Selected?'selected':'')+'>'+esc(id.slice(0,16))+'</option>').join("")+'</select>'+btn("Analyse selected experiment","v4-report",false,v4Busy||!v4History.length)+(v4Report?'<div class="tablebox"><pre>'+esc(JSON.stringify(v4Report,null,2))+'</pre></div>':""),12)+v4ChartPanel();
 }
+
+function v4ChartPanel(){
+ if(!v4Plot)return "";
+ const pts=v4Plot.points;
+ return card("Verified balance and drawdown",'<div class="verified-chart-wrap"><p class="verified-chart-summary">Initial '+esc(pts[0].balance)+' · Final '+esc(pts.at(-1).balance)+' · Peak '+esc(v4Plot.peak)+' · Trough '+esc(v4Plot.trough)+' · Maximum drawdown '+esc(v4Plot.worst)+' VU</p><p class="small muted">Balance (violet), running peak (teal), starting balance (dashed amber), drawdown (red). Amber markers show observed extrema and termination. Display sampling preserves extrema; VU are virtual units.</p><canvas id="v4-balance-chart" role="img" aria-label="Verified balance, running peak, and starting balance reference"></canvas><canvas id="v4-drawdown-chart" role="img" aria-label="Verified drawdown from running peak"></canvas><label for="v4-point">Inspect event</label><input type="range" id="v4-point" min="'+v4Range[0]+'" max="'+v4Range[1]+'" value="'+v4Cursor+'"><p id="v4-point-summary" class="small" aria-live="polite"></p><div class="v4-controls">'+btn("Zoom in","v4-zoom-in")+btn("Reset zoom","v4-zoom-reset")+btn("Export verified data","v4-export-data")+'</div></div>',12);
+}
+function drawV4Charts(){
+ if(!v4Plot||!v4Range)return;
+ const points=v4Plot.points, [first,last]=v4Range;
+ const shown=VerifiedChart.sample(points,first,last,100);
+ const current=points[v4Cursor];
+ if($("v4-point-summary"))$("v4-point-summary").textContent="Event "+current.event+" · Balance "+current.balance+" VU · Running peak "+current.peak+" VU · Drawdown "+current.drawdown+" VU";
+ const style=getComputedStyle(document.documentElement), color=key=>style.getPropertyValue(key).trim();
+ for(const [id,fields] of [["v4-balance-chart",["balance","peak"]],["v4-drawdown-chart",["drawdown"]]]){
+  const canvas=$(id);if(!canvas)continue;
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(3,window.devicePixelRatio||1);
+  if(!w||!h)continue;
+  if(canvas.width!==Math.round(w*dpr))canvas.width=Math.round(w*dpr);if(canvas.height!==Math.round(h*dpr))canvas.height=Math.round(h*dpr);
+  const ctx=canvas.getContext("2d");if(!ctx)continue;
+  ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);ctx.clearRect(0,0,w,h);
+  const l=45,r=w-12,t=16,b=h-30, x=event=>l+(r-l)*(event-first)/Math.max(1,last-first);
+  const vals=shown.flatMap(p=>fields.map(f=>p[f]));
+  if(id==="v4-balance-chart")vals.push(points[0].balance);
+  else vals.push(0);
+  const lo=Math.min(...vals),hi=Math.max(...vals),y=value=>b-(b-t)*(value-lo)/Math.max(1,hi-lo);
+  ctx.strokeStyle=color("--border");ctx.fillStyle=color("--muted");ctx.font="11px sans-serif";
+  for(const val of [...new Set([lo,hi])]){ctx.beginPath();ctx.moveTo(l,y(val));ctx.lineTo(r,y(val));ctx.stroke();ctx.fillText(String(val),3,y(val)+4)}
+  ctx.fillText(String(first),l,b+18);ctx.textAlign="right";ctx.fillText(String(last),r,b+18);ctx.textAlign="left";
+  if(id==="v4-balance-chart"){
+   ctx.strokeStyle=color("--amber");ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(l,y(points[0].balance));ctx.lineTo(r,y(points[0].balance));ctx.stroke();ctx.setLineDash([]);
+  }
+  for(const field of fields){
+   ctx.strokeStyle=color(field==="peak"?"--cyan":field==="drawdown"?"--red":"--violet");ctx.lineWidth=2;ctx.beginPath();
+   shown.forEach((p,i)=>i?ctx.lineTo(x(p.event),y(p[field])):ctx.moveTo(x(p.event),y(p[field])));ctx.stroke();
+  }
+  const field=fields[0], markers=id==="v4-balance-chart"?[
+    points.find(p=>p.balance===v4Plot.peak),points.find(p=>p.balance===v4Plot.trough),points.at(-1)
+  ]:[points.find(p=>p.drawdown===v4Plot.worst),points.at(-1)];
+  ctx.fillStyle=color("--amber");for(const p of markers){if(p&&p.event>=first&&p.event<=last){ctx.beginPath();ctx.arc(x(p.event),y(p[field]),4,0,2*Math.PI);ctx.fill()}}
+  if(current.event>=first&&current.event<=last){ctx.strokeStyle=color("--muted");ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x(current.event),t);ctx.lineTo(x(current.event),b);ctx.stroke();ctx.fillStyle=color("--text");ctx.beginPath();ctx.arc(x(current.event),y(current[field]),4,0,2*Math.PI);ctx.fill()}
+ }
+}
+function v4Inspect(i){
+ if(!v4Plot||!v4Range)return;
+ const next=Math.min(v4Range[1],Math.max(v4Range[0],i));if(next===v4Cursor)return;v4Cursor=next;
+ if($("v4-point"))$("v4-point").value=String(v4Cursor);
+ drawV4Charts();
+}
+function v4Pointer(e){
+ if(!["v4-balance-chart","v4-drawdown-chart"].includes(e.target.id)||!v4Range)return;
+ const rect=e.target.getBoundingClientRect(),width=Math.max(1,rect.width-57);
+ const ratio=Math.max(0,Math.min(1,(e.clientX-rect.left-45)/width));
+ v4Inspect(Math.round(v4Range[0]+ratio*(v4Range[1]-v4Range[0])));
+}
+document.addEventListener("pointermove",v4Pointer);
+document.addEventListener("pointerdown",v4Pointer);
+document.addEventListener("input",e=>{if(e.target.id==="v4-point")v4Inspect(Number(e.target.value))});
 function v4Render(){if(route==="researchv3")render()}
 function v4Schedule(){
  clearTimeout(v4Timer);v4Timer=null;
@@ -50,6 +107,16 @@ function v4Schedule(){
 }
 async function v4Action(a){
  if(!authenticated||v4Busy)return;
+ if(a==="v4-export-data"){exportData({experiment:v4Record,report:v4Report},"gork-verified-experiment.json");return}
+ if((a==="v4-zoom-in"||a==="v4-zoom-reset")&&v4Plot){
+  const limit=v4Plot.points.length-1;
+  if(a==="v4-zoom-reset")v4Range=[0,limit];
+  else{
+   const half=Math.max(1,Math.floor((v4Range[1]-v4Range[0])/4));
+   v4Range=[Math.max(v4Range[0],v4Cursor-half),Math.min(v4Range[1],v4Cursor+half)];
+  }
+  v4Cursor=Math.min(v4Range[1],Math.max(v4Range[0],v4Cursor));v4Render();return;
+ }
  const selected=$("v4-selected")?.value||v4Selected,ticket=v4Epoch;
  v4Busy=true;v4Render();
  try{
@@ -61,17 +128,22 @@ async function v4Action(a){
   if(a==="v4-status"){
    v4Status=d;
    const id=d.result?.experiment_id;
-   if(id&&!v4History.includes(id)){v4History=[id,...v4History];v4Selected=id}
+   if(id&&!v4History.includes(id)){v4History=[id,...v4History];v4Selected=id;v4Plot=v4Record=v4Report=v4Range=null}
   }
   if(a==="v4-cancel")v4Status={...v4Status,status:d.cancelled?"cancelling":"Awaiting final status"};
   if(a==="v4-discard"){v4Job=null;v4Status=null}
-  if(a==="v4-list"){v4History=d.records;if(!v4History.includes(v4Selected))v4Selected=v4History[0]||""}
-  if(a==="v4-report")v4Report=d;
+  if(a==="v4-list"){v4History=d.records;if(!v4History.includes(v4Selected)){v4Selected=v4History[0]||"";v4Plot=v4Record=v4Report=v4Range=null}}
+  if(a==="v4-report"){
+   const stored=await post("/api/v1/verified-history",{action:"get",id:selected});
+   if(!authenticated||ticket!==v4Epoch)return;
+   const plot=VerifiedChart.series(stored.result.result);
+   v4Report=d;v4Record=stored.result;v4Plot=plot;v4Range=[0,plot.points.length-1];v4Cursor=0;
+  }
  }catch(err){
   if(ticket===v4Epoch&&authenticated){notify(err.message);if(a==="v4-status"){v4Status={status:"poll_error"}}}
  }finally{if(ticket===v4Epoch){v4Busy=false;v4Render();v4Schedule()}}
 }
-document.addEventListener("change",e=>{if(e.target.id==="v4-selected")v4Selected=e.target.value});
+document.addEventListener("change",e=>{if(e.target.id==="v4-selected"){v4Selected=e.target.value;v4Plot=v4Record=v4Report=v4Range=null;v4Render()}});
 document.addEventListener("click",e=>{
  const a=e.target.closest("button")?.dataset.action;
  if(a?.startsWith("v4-"))void v4Action(a);
@@ -142,8 +214,8 @@ if(a==="analyst-md")textExport("md");
 if(a==="analyst-json")exportData({text:draft,mode:analystMode},"gork-analysis.json");
 if(a.startsWith("analyst-version-")){draft=versions[Number(a.slice("analyst-version-".length))]??draft;render()}
 });
-function render(){nav();$("view").innerHTML=renderers[route]()+'<p class="footerline">GORK · Offline research · Virtual units only</p>';requestAnimationFrame(()=>{drawCharts();studioChart()})}
-function resetData(){clearTimeout(v4Timer);v4Timer=null;v4Epoch++;v4Busy=false;v4Selected="";v4Job=v4Status=v4Report=null;v4History=[];studioReset();v3Result=null;historicalPreview=labResult=apiDiagnostics=null;draft=original="";versions=[];latest=baseline=verified=null;records=[];recordId=0;filter="all";query=""}
+function render(){nav();$("view").innerHTML=renderers[route]()+'<p class="footerline">GORK · Offline research · Virtual units only</p>';requestAnimationFrame(()=>{drawCharts();studioChart();drawV4Charts()})}
+function resetData(){clearTimeout(v4Timer);v4Timer=null;v4Epoch++;v4Busy=false;v4Selected="";v4Plot=v4Record=v4Range=null;v4Cursor=0;v4Job=v4Status=v4Report=null;v4History=[];studioReset();v3Result=null;historicalPreview=labResult=apiDiagnostics=null;draft=original="";versions=[];latest=baseline=verified=null;records=[];recordId=0;filter="all";query=""}
 function expire(){version++;csrf="";authenticated=false;busy=false;resetData();go("login")}
 async function requestJSON(path,options={}){const response=await fetch(path,{credentials:"same-origin",cache:"no-store",...options});let data;try{data=await response.json()}catch{throw Error("Invalid server response")};if(response.status===401&&path!=="/login"){expire();throw Error("Session expired. Sign in again.")}if(!response.ok)throw Error(data.error||"Request failed ("+response.status+")");return data}
 function post(path,body){return requestJSON(path,{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:JSON.stringify(body)})}
@@ -159,7 +231,7 @@ $("themeQuick").onclick=()=>setTheme(document.documentElement.dataset.theme==="d
 function histogram(r){const bins=[0,0,0,0,0];r.drawdown_samples.forEach(v=>bins[Math.min(4,Math.floor(v/5))]++);return bins}
 function plot(id,labels,values,integer=false){const c=$(id);if(!c)return;const w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const dpr=Math.min(devicePixelRatio||1,2);c.width=w*dpr;c.height=h*dpr;const ctx=c.getContext("2d");ctx.scale(dpr,dpr);const style=getComputedStyle(document.documentElement),color=k=>style.getPropertyValue(k).trim();const l=44,right=w-10,b=h-30,t=17,low=Math.min(0,...values),high=Math.max(1,...values),y=v=>t+(high-v)/(high-low)*(b-t);ctx.font="12px system-ui";ctx.fillStyle=color("--muted");ctx.textAlign="right";for(let i=0;i<=4;i++){const v=low+(high-low)*i/4;ctx.strokeStyle=color("--border");ctx.beginPath();ctx.moveTo(l,y(v));ctx.lineTo(right,y(v));ctx.stroke();ctx.fillText(integer?String(Math.round(v)):v.toFixed(1),l-5,y(v)+4)}const step=(right-l)/values.length;ctx.textAlign="center";values.forEach((v,i)=>{const x=l+i*step+step*.16;ctx.fillStyle=color(i%2?"--cyan":"--violet");ctx.fillRect(x,Math.min(y(v),y(0)),step*.68,Math.abs(y(v)-y(0)));ctx.fillStyle=color("--text");ctx.fillText(integer?String(v):v.toFixed(2),x+step*.34,Math.max(12,Math.min(b-5,y(v)-5)));ctx.fillStyle=color("--muted");ctx.fillText(labels[i],x+step*.34,h-7)})}
 function drawCharts(){if(!latest)return;const v=[latest.mean_nominal_expected_loss,latest.mean_loss];plot("overviewChart",["Expected","Observed"],v);plot("lossChart",["Expected","Observed"],v);const bins=histogram(latest);plot("drawChart",["0–<5","5–<10","10–<15","15–<20","20+"],bins,true);if($("bins-text"))$("bins-text").textContent="Replications: "+bins.join(" · ")+" (ascending drawdown bins, VU)."}
-window.addEventListener("resize",()=>{drawCharts();studioChart()});
+window.addEventListener("resize",()=>{drawCharts();studioChart();drawV4Charts()});
 setTheme(theme,false);render();
 (async()=>{try{const data=await requestJSON("/api/v1/session");if(data.authenticated){csrf=data.csrf;authenticated=true;const requested=location.hash.slice(1);go(renderers[requested]&&requested!=="login"?requested:"dashboard")}}catch(e){notify(e.message)}})();
 setInterval(async()=>{if(!authenticated||busy)return;const old=csrf;try{const d=await requestJSON("/api/v1/session");if(old===csrf&&(!d.authenticated||d.csrf!==old)){expire();notify("Session expired. Sign in again.")}}catch(e){if(old===csrf){expire();notify("Local session unavailable.")}}},30000);

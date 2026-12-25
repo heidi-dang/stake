@@ -91,6 +91,24 @@ def exercise(browser, options, mobile=False, profile='default'):
     page.get_by_role("button",name="Analyse selected experiment").click()
     expect(page.get_by_text('"accounting_verified": true', exact=False)).to_be_visible(timeout=15000)
     check_overflow()
+    expect(page.locator("#v4-balance-chart")).to_be_visible()
+    expect(page.locator("#v4-drawdown-chart")).to_be_visible()
+    page.locator("#v4-point").focus()
+    page.locator("#v4-point").press("End")
+    final_event=page.locator("#v4-point").get_attribute("max")
+    expect(page.locator("#v4-point-summary")).to_contain_text("Event "+final_event+" ·")
+    page.get_by_role("button",name="Zoom in",exact=True).click()
+    page.get_by_role("button",name="Reset zoom",exact=True).click()
+    expect(page.locator("#v4-point")).to_have_attribute("min","0")
+    with page.expect_download() as verified_download:
+        page.get_by_role("button",name="Export verified data",exact=True).click()
+    verified=json.loads(Path(verified_download.value.path()).read_text())
+    result=verified["experiment"]["result"]
+    values=[int(p["value"]) for p in result["equity_curve"]]
+    assert max(values)==int(result["peak_balance"])
+    assert len(values)==result["wins"]+result["losses"]+1
+    assert values[-1]==int(result["final_balance"])
+    check_overflow()
     capture("v4-verified-research")
     page.get_by_role("button",name="Release finished job").click()
     expect(page.get_by_text("No active job", exact=True)).to_be_visible()

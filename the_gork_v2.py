@@ -314,6 +314,11 @@ def create_app():
         response.headers["Content-Security-Policy"]="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         return response
 
+    @app.get("/verified-chart.js")
+    def verified_chart_script():
+        from flask import send_from_directory
+        return send_from_directory(app.root_path+"/static/js","verified-chart.js")
+
     @app.get("/offline.js")
     def script():
         from flask import send_from_directory

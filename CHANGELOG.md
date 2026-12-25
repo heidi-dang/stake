@@ -13,3 +13,5 @@
 Not released. Do not merge until all mandatory gates and residual-risk acceptance are satisfied.
 
 - Retire dormant financial request schemas, legacy mutable state and outcome-derivation/seed-generation helpers; preserve explicit rejecting shims. Add gork_state to coverage scope.
+
+- Add read-only verified chart rendering of selected persistent records with extrema-preserving sampling, accessible numerical inspection, zoom and export.

@@ -1,0 +1,23 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {series,sample}=require("../static/js/verified-chart");
+const values=[100,101,102,101,100,99,100,101,100];
+const result={equity_curve:values.map((value,time)=>({time,value:String(value)})),
+ starting_balance:"100",final_balance:"100",peak_balance:"102",worst_drawdown_vu:"3",wins:4,losses:4};
+const plot=series(result);
+assert.equal(plot.peak,102);
+assert.equal(plot.trough,99);
+assert.equal(plot.worst,3);
+const sampled=sample(plot.points,0,8,2);
+assert.equal(sampled[0].event,0);
+assert.equal(sampled.at(-1).event,8);
+assert.equal(Math.max(...sampled.map(p=>p.balance)),102);
+assert.equal(Math.min(...sampled.map(p=>p.balance)),99);
+assert.equal(Math.max(...sampled.map(p=>p.drawdown)),3);
+assert.ok(sampled.every(p=>p===plot.points[p.event]));
+assert.throws(()=>series({...result,peak_balance:"103"}));
+assert.throws(()=>series({...result,equity_curve:[]}));
+assert.throws(()=>series({...result,wins:3}));
+assert.throws(()=>sample(plot.points,-1,8));
+assert.deepEqual(sample(plot.points,3,3),[plot.points[3]]);
+console.log("Verified chart integrity tests passed");
