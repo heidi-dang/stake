@@ -194,7 +194,8 @@ def exercise(browser, options, mobile=False, profile='default'):
     try:
         response=replacement.request.post(origin+"/login",data={"username":"browser-test-user","password":"browser-test-only"})
         assert response.status==200
-        page.get_by_role("button",name="Check status",exact=True).click()
+        nav("Simulation")
+        page.get_by_role("button",name="Run Legendary").click()
         expect(page.get_by_role("heading",name="Welcome to GORK.")).to_be_visible(timeout=15000)
     finally:
         replacement.close()

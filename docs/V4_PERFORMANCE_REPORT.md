@@ -16,3 +16,18 @@ Fingerprints:
 Separate database trial: 20 distinct default bounded synthetic records saved and re-read with exact equality, insertion plus verification median 0.913 ms, maximum 3.017 ms, temporary local SQLite database. Not a load or worst-case test.
 
 CI now requests all three fixed RNG sizes using core.research_benchmark. User-facing balance traces remain capped at 10,000 events. API latency, measured cancellation responsiveness and complete production resource limits remain release blockers. Do not extrapolate beyond these workloads or use them to infer financial performance.
+
+## Process-level loopback exercise
+CI [51702289794](https://github.com/heidi-dang/stake/actions/runs/51702289794), PR head c47b0e720752915aac01d1f2df278add6f1e29cf, actual PR merge checkout 5238c517680927fb035338658eb692c290deaadc. Runtime dependency scan passed. The operational-smoke job launched candidate and previous known-good executable (9a6ef11963c01c22a9b8d7e6d94e54be7f4a68a9) as separate Waitress processes, isolated temporary copies, authenticated HTTP on 127.0.0.1. Backup integrity check and exact record retrieval through previous executable succeeded. Five accepted cancellation requests all reached cancelled terminal state without result. This is a CI loopback exercise, not actual private TLS reverse-proxy or production host certification.
+
+| Request | Count | Median ms | Max ms |
+|---|---:|---:|---:|
+| Login | 2 | 64.504 | 65.864 |
+| Submit | 6 | 2.996 | 3.706 |
+| Status | 12 | 0.829 | 1.282 |
+| Journal | 10 | 1.184 | 1.231 |
+| Cancel | 5 | 0.810 | 0.899 |
+| History | 1 | 1.974 | 1.974 |
+| Previous-version history | 1 | 2.352 | 2.352 |
+
+Measured accepted cancellation request-to-terminal range 12.561–12.758 ms. CI gates: max measured API sample <= 5 seconds, at least one real accepted cancellation, every accepted cancellation reaches cancelled state within 5 seconds. Short loopback sample only; no unmeasured load extrapolation. Production performance targets still require approval and host measurement.

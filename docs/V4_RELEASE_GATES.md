@@ -18,3 +18,8 @@ Run [51700994193](https://github.com/heidi-dang/stake/actions/runs/51700994193),
 | Material residual-risk acceptance | NOT OBTAINED |
 
 Do not merge or mark ready until the remaining gates are satisfied or explicitly resolved under the stated release policy. No silent waivers. Main untouched.
+
+## Process-level loopback exercise
+CI [51702289794](https://github.com/heidi-dang/stake/actions/runs/51702289794), PR head c47b0e720752915aac01d1f2df278add6f1e29cf, actual PR merge checkout 5238c517680927fb035338658eb692c290deaadc. Runtime dependency scan passed. The operational-smoke job launched candidate and previous known-good executable (9a6ef11963c01c22a9b8d7e6d94e54be7f4a68a9) as separate Waitress processes, isolated temporary copies, authenticated HTTP on 127.0.0.1. Backup integrity check and exact record retrieval through previous executable succeeded. Five accepted cancellation requests all reached cancelled terminal state without result. This is a CI loopback exercise, not actual private TLS reverse-proxy or production host certification.
+
+Still HOLD: production controls, full scanner results/review, revised browser tests, risk acceptance. Coverage and operational smoke passed in run 51702289794; security and browser jobs did not. Recheck exact current head.

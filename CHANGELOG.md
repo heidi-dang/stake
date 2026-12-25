@@ -23,3 +23,7 @@ Not released. Do not merge until all mandatory gates and residual-risk acceptanc
 - Hard-disable unverified external transport at both gateway and client, add strict candidate completed-record fixture identity/schema checks and offline HTTP/network failure tests.
 - Restrict database and backup permissions and add test-environment restart/restore and session-revocation regression.
 - Surface recent durable jobs in the browser with explicit status inspection.
+
+- Add fail-closed scanner and redacted evidence; private process-level rollback and measured API/cancellation probe.
+- Add test-only browser clock/checkpoint control to exercise session expiry and cooperative cancellation.
+- Repair pre-existing owned database permissions and reject unsafe database paths.

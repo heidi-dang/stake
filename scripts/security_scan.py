@@ -1,8 +1,28 @@
 """CI-only scanners: redacted findings, fail on high severity and unreviewed secrets."""
 import json
+import hashlib
 import subprocess
 import tempfile
 from pathlib import Path
+
+
+# Individually reviewed source-line fingerprints, not file or rule exclusions.
+# Public commit reference, public synthetic commitment, and noncredential test fixtures.
+REVIEWED_LINES = {
+    (".github/workflows/offline-ci.yml", "Hex High Entropy String", 37976636770719910162471972279500150712623866012062712915577469883143555193143),
+    ("static/js/offline.js", "Hex High Entropy String", 85107252337516210972860237277322054393396094730441005740065105807063467185197),
+    ("tests/test_gateway.py", "Secret Keyword", 65449967171422404750062311319569522602575089705588883812573822402890763584219),
+    ("tests/test_legendary_api.py", "Secret Keyword", 108317092671893394241129910408460232342102542476798146689465468334725418996610),
+    ("tests/test_v4_operational_recovery.py", "Secret Keyword", 11104694720019486706238627444660581585855437482821229573324635203694937588112),
+    ("tests/test_v4_security_api.py", "Secret Keyword", 33079094579307267423281231533706458472158290676813464112904142197510286369951),
+    ("tests/test_v4_security_api.py", "Secret Keyword", 94246647707298241490358062768413940380112844103017627731580969151778759808009),
+}
+
+
+def reviewed(candidate):
+    line = Path(candidate["file"]).read_text(encoding="utf-8").splitlines()[candidate["line"]-1]
+    fingerprint = int.from_bytes(hashlib.sha256(line.rstrip().encode()).digest(), "big")
+    return (candidate["file"], candidate["type"], fingerprint) in REVIEWED_LINES
 
 
 def main():
@@ -30,15 +50,20 @@ def main():
     # Never log candidate values or hashes. Review exact individual findings before adding an exception.
     candidates = [{"file": name, "line": item["line_number"], "type": item["type"]}
                   for name, items in results.items() for item in items]
+    for candidate in candidates:
+        candidate["reviewed_fixture"] = reviewed(candidate)
+    unreviewed = [candidate for candidate in candidates if not candidate["reviewed_fixture"]]
     (report_dir / "secrets.json").write_text(json.dumps({"scope": "tracked working tree", "findings": candidates}, indent=2))
     high = [issue for issue in findings if issue["issue_severity"] == "HIGH"]
     print(f"Bandit: {len(python_files)} files / {len(findings)} findings / {len(high)} high")
-    print(f"Secret detector: {len(candidates)} unreviewed candidates")
-    for issue in high:
+    print(f"Secret detector: {len(candidates)} candidates / {len(unreviewed)} unreviewed")
+    for issue in findings:
+        if issue["issue_severity"] not in ("MEDIUM", "HIGH"):
+            continue
         print(json.dumps(issue))
     for candidate in candidates:
         print(json.dumps(candidate))
-    if high or candidates:
+    if high or unreviewed:
         raise SystemExit(1)
 
 
