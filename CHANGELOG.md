@@ -17,3 +17,5 @@ Not released. Do not merge until all mandatory gates and residual-risk acceptanc
 - Add read-only verified chart rendering of selected persistent records with extrema-preserving sampling, accessible numerical inspection, zoom and export.
 
 - Migrate Research Studio from separate browser execution to authoritative offline server jobs; remove obsolete local simulation controls and change Studio export to verified experiment/report.
+
+- Add transactional job metadata and fail-closed interrupted-job recovery, including v1-to-v2 schema migration and atomic completion.

@@ -12,8 +12,9 @@ class JobCancelled(Exception):
 
 
 class ResearchJobs:
-    def __init__(self, store=None):
+    def __init__(self, store=None, journal=None):
         self._store = store
+        self._journal = journal
         self._pool = ThreadPoolExecutor(max_workers=1)
         self._lock = Lock()
         self._jobs = {}
@@ -35,6 +36,8 @@ class ResearchJobs:
             if len(self._jobs) >= 16:
                 raise RuntimeError("Job capacity exhausted")
             key = uuid4().hex
+            if self._journal is not None:
+                self._journal.create_job(key,config)
             self._configs[key] = config
             self._cancel[key] = Event()
             self._progress[key] = 0
@@ -52,23 +55,35 @@ class ResearchJobs:
                     raise TimeoutError("Research execution deadline exceeded")
                 self._progress[key] = events
 
-        checkpoint(0)
-        result = execute(config, checkpoint=checkpoint)
-        with self._lock:
-            if self._cancel[key].is_set():
-                raise JobCancelled()
-            if monotonic() >= deadline:
-                raise TimeoutError("Research execution deadline exceeded")
-            # Cancellation must not claim success after durable commit begins.
-            self._committing.add(key)
-        # Retain the commit marker until discard; terminal futures cannot be cancelled.
-        if self._store is not None:
-            record = self._store.save_experiment(result)
-            return dict(result, experiment_id=record)
-        return result
+        try:
+            if self._journal is not None:
+                self._journal.update_job(key,"running")
+            checkpoint(0)
+            result = execute(config, checkpoint=checkpoint)
+            with self._lock:
+                if self._cancel[key].is_set():
+                    raise JobCancelled()
+                if monotonic() >= deadline:
+                    raise TimeoutError("Research execution deadline exceeded")
+                self._committing.add(key)
+            if self._journal is not None:
+                record = self._journal.save_experiment(result,job_id=key)
+                return dict(result, experiment_id=record)
+            if self._store is not None:
+                record = self._store.save_experiment(result)
+                return dict(result, experiment_id=record)
+            return result
+        except Exception as error:
+            if self._journal is not None:
+                status = "cancelled" if isinstance(error,JobCancelled) else "failed"
+                reason = "execution_timeout" if isinstance(error,TimeoutError) else "execution_failed" if status=="failed" else None
+                self._journal.update_job(key,status,self._progress[key],reason)
+            raise
 
     def status(self, key):
         with self._lock:
+            if key not in self._jobs and self._journal is not None:
+                return self._journal.get_job(key)
             future = self._jobs[key]
             progress = {"events_processed": self._progress[key],
                         "event_budget": self._configs[key].bets_to_simulate}
@@ -90,17 +105,27 @@ class ResearchJobs:
 
     def cancel(self, key):
         with self._lock:
+            if key not in self._jobs and self._journal is not None:
+                self._journal.get_job(key)
+                return False
             future = self._jobs[key]
             if future.done() or key in self._committing:
                 return False
             self._cancel[key].set()
-            future.cancel()
+            if future.cancel() and self._journal is not None:
+                self._journal.update_job(key,"cancelled")
             return True
 
     def discard(self, key):
         with self._lock:
+            if key not in self._jobs and self._journal is not None:
+                self._journal.get_job(key)
+                self._journal.discard_job(key)
+                return
             if not self._jobs[key].done():
                 raise RuntimeError("Job still active")
+            if self._journal is not None:
+                self._journal.discard_job(key)
             del self._jobs[key]
             del self._configs[key]
             del self._cancel[key]
@@ -113,4 +138,6 @@ class ResearchJobs:
             for key, future in self._jobs.items():
                 if not future.done() and key not in self._committing:
                     self._cancel[key].set()
+                    if future.cancel() and self._journal is not None:
+                        self._journal.update_job(key,"cancelled")
         self._pool.shutdown(wait=True, cancel_futures=True)

@@ -218,7 +218,17 @@ def create_app():
             if not path:
                 raise RuntimeError("Research database not configured")
             return ExperimentStore(path).save_experiment(result)
-    workers=ResearchJobs(ConfiguredStore())
+    journal = None
+    journal_error = False
+    if os.environ.get("GORK_RESEARCH_DB"):
+        try:
+            journal = ExperimentStore(os.environ["GORK_RESEARCH_DB"])
+            journal.recover_interrupted_jobs()
+        except (ValueError, sqlite3.Error, OSError):
+            journal_error = True
+            journal = None
+            app.logger.error("Research journal unavailable")
+    workers=ResearchJobs(ConfiguredStore(), journal=journal)
     app.extensions["research_jobs"] = workers
 
     @app.post("/api/v1/research-jobs")
@@ -228,7 +238,13 @@ def create_app():
         if not isinstance(data,dict):
             return jsonify(error="Invalid request"),400
         action=data.get("action")
+        if journal_error:
+            return jsonify(error="Research storage unavailable"),503
         try:
+            if action=="list" and set(data).issubset({"action","limit"}):
+                if journal is None:
+                    return jsonify(error="Research job journal not configured"),503
+                return jsonify(jobs=journal.list_jobs(data.get("limit",20)))
             if action=="submit" and set(data)=={"action","config"}:
                 if not isinstance(data["config"],dict):
                     raise ValueError("Invalid config")
@@ -250,6 +266,8 @@ def create_app():
             return jsonify(error="Job not found"),404
         except RuntimeError:
             return jsonify(error="Job capacity or state conflict"),409
+        except (sqlite3.Error,OSError):
+            return jsonify(error="Research storage unavailable"),503
 
     @app.post("/api/v1/verified-history")
     @protected

@@ -111,6 +111,8 @@ class SecurityAPITests(unittest.TestCase):
         self.assertEqual(status["status"],"complete")
         self.assertEqual(status["events_processed"],1)
         record=status["result"]["experiment_id"]
+        listed=self.client.post(path,json={"action":"list"},headers=h).json["jobs"]
+        self.assertTrue(any(j["id"]==key and j["status"]=="complete" for j in listed))
         self.assertFalse(self.client.post(path,json={"action":"cancel","id":key},headers=h).json["cancelled"])
         self.assertTrue(self.client.post(path,json={"action":"discard","id":key},headers=h).json["discarded"])
         history=self.client.post("/api/v1/verified-history",json={"action":"get","id":record},headers=h)
