@@ -31,3 +31,7 @@ CI [51702289794](https://github.com/heidi-dang/stake/actions/runs/51702289794), 
 | Previous-version history | 1 | 2.352 | 2.352 |
 
 Measured accepted cancellation request-to-terminal range 12.561–12.758 ms. CI gates: max measured API sample <= 5 seconds, at least one real accepted cancellation, every accepted cancellation reaches cancelled state within 5 seconds. Short loopback sample only; no unmeasured load extrapolation. Production performance targets still require approval and host measurement.
+
+Run [51702697378](https://github.com/heidi-dang/stake/actions/runs/51702697378) on PR head fa83df1eaea84cac833e52f679b87febbf22e87d: all 11 jobs completed successfully. 107 tests; 93% overall and 95% core branch-aware coverage. Six browser profiles passed including real UI cancellation (test-only checkpoint gate) and server-side session expiry (injected test clock). Bandit scanned 73 files, 49 findings, zero HIGH and no unreviewed current-tree secret candidates. Runtime dependency audit, process-level rollback, and API/cancellation thresholds passed. Security evidence artifact 17815113650, operational probe artifact 17814793641, coverage artifact 17814814563. Not physical-device or production-host testing.
+
+Repeat process probe 51702697378: submit median 2.372 ms/max 3.924 ms; status 1.137/2.569 ms; cancel 1.072/1.232 ms; history 2.444 ms (one sample); five accepted cancellation terminal times range 13.229–14.434 ms. Scope is isolated loopback CI.

@@ -164,7 +164,7 @@ jobs:
           docker run --rm --network=none --user "$(id -u):$(id -g)" \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
             -v "$PWD:/repo:ro" -v "$raw:/out" -w /repo "$image" \
-            git --log-opts=--all --redact=100 --report-format=json --report-path=/out/report.json /repo \
+            git --log-opts='--all --diff-merges=first-parent' --redact=100 --report-format=json --report-path=/out/report.json /repo \
             > "$raw/scan.log" 2>&1 || status=$?
           python scripts/history_scan_evidence.py "$raw" "$status"
       - uses: actions/upload-artifact@v4
