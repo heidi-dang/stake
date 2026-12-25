@@ -4,15 +4,51 @@ import re
 import ssl
 import time
 import os
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from threading import Lock
 from urllib.request import Request, build_opener, HTTPSHandler, HTTPRedirectHandler, ProxyHandler
 from urllib.error import HTTPError, URLError
 
 URL="https://api.stake.com/bet/preview"
+# No authoritative provider schema or authorized completed-record fixture is established.
+PROVIDER_CONTRACT_VERIFIED = False
 class PreviewError(Exception): pass
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value):
+    raise ValueError("Non-finite JSON constant")
+
+
+def parse_completed_response(raw, expected_id=None):
+    """Strict parser for offline fixtures and bounded completed-record responses."""
+    if not isinstance(raw, bytes) or len(raw) > 65536:
+        raise PreviewError("response_too_large_or_invalid")
+    try:
+        data = json.loads(raw.decode("utf-8"), parse_float=Decimal,
+                          object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        if expected_id is not None:
+            # Internal offline candidate schema only; never assume provider parity.
+            if not isinstance(data,dict) or set(data)!={"bet"}:
+                raise ValueError("Unexpected response fields")
+            bet = data["bet"]
+            if not isinstance(bet,dict) or set(bet)!={"id","game"} or not isinstance(bet["id"],str) or bet["id"].lower()!=expected_id.lower():
+                raise ValueError("Record identity mismatch")
+            if not isinstance(bet["game"],dict) or set(bet["game"])!={"active","currency","amount","payout","payoutMultiplier"}:
+                raise ValueError("Unexpected record fields")
+        return validate_record(data)
+    except (UnicodeError, ValueError, RecursionError) as exc:
+        raise PreviewError("invalid_response") from exc
+
 
 def validate_record(data):
     try:
@@ -24,9 +60,11 @@ def validate_record(data):
             v=g[k]
             if type(v) not in (int,Decimal): raise ValueError()
             d=Decimal(v)
-            if not d.is_finite() or d<0 or d>Decimal("1e18"): raise ValueError()
+            if not d.is_finite() or d<0 or d>Decimal("1e18") or d.as_tuple().exponent < -18: raise ValueError()
             result[k]=str(d)
-        result["net"]=str(Decimal(result["payout"])-Decimal(result["amount"]))
+        with localcontext() as ctx:
+            ctx.prec=40
+            result["net"]=str(Decimal(result["payout"])-Decimal(result["amount"]))
         return result
     except (KeyError,TypeError,ValueError,ArithmeticError):
         raise PreviewError("invalid_or_incomplete_record") from None
@@ -40,6 +78,8 @@ class HistoricalPreview:
     def preview(self,bet_id):
         if not isinstance(bet_id,str) or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",bet_id):
             raise PreviewError("invalid_record_id")
+        if not PROVIDER_CONTRACT_VERIFIED:
+            raise PreviewError("provider_contract_unverified")
         token=os.environ.get("GORK_HISTORY_API_TOKEN","")
         if not token or len(token)>4096 or not token.isascii() or any(ord(c)<33 or ord(c)>126 for c in token):
             raise PreviewError("credential_unavailable")
@@ -53,7 +93,7 @@ class HistoricalPreview:
                     if response.status!=200 or response.headers.get_content_type()!="application/json": raise PreviewError("invalid_response")
                     raw=response.read(65537)
                     if len(raw)>65536: raise PreviewError("response_too_large")
-                    result=validate_record(json.loads(raw,parse_float=Decimal))
+                    result=parse_completed_response(raw, bet_id)
                 self._failures=0
                 return result
             except HTTPError as e:

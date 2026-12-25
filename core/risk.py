@@ -1,13 +1,13 @@
 """Fixed synthetic risk experiment; no strategy ranking."""
-from .simulator import run_simulation_internal
+from .research_contract import ResearchConfig
+from .research_service import execute
 from decimal import Decimal
 from statistics import mean
 import math
 
 def report():
     n = 100
-    runs = [run_simulation_internal({"seed": i, "starting_balance": 100,
-            "loss_cap": 10, "bets_to_simulate": 1000}) for i in range(n)]
+    runs = [execute(ResearchConfig(seed=i))["result"] for i in range(n)]
     losses = [100 - float(Decimal(r["final_balance"])) for r in runs]
     stopped = sum(r["stop_reason"] != "event_limit" for r in runs)
     p = stopped / n

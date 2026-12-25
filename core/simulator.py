@@ -1,23 +1,22 @@
 """Bounded educational loss-risk experiment, not a betting strategy runner."""
 import random
 from decimal import Decimal
-from .ledger import units, settle
+from .ledger import settle
+from .research_contract import ResearchConfig
 from .guardian import stop_reason, reconcile
 
-def run_simulation_internal(data, engine_class=None):
+def run_simulation_internal(data, engine_class=None, *, checkpoint=None):
     allowed = {"starting_balance", "bets_to_simulate", "seed", "loss_cap"}
     if not isinstance(data, dict) or set(data) - allowed:
         raise ValueError("Unsupported simulation parameters")
-    start = units(data.get("starting_balance", 100))
-    cap = units(data.get("loss_cap", 10))
-    count = data.get("bets_to_simulate", 100)
-    seed = data.get("seed", 0)
-    if type(count) is not int or not 1 <= count <= 10000:
-        raise ValueError("Invalid event count")
-    if type(seed) is not int or not 0 <= seed < 2**64:
-        raise ValueError("Invalid seed")
-    if not 0 < cap <= start:
-        raise ValueError("Invalid loss cap")
+    # Keep the legacy entry point's default event budget, but use one strict contract.
+    config = ResearchConfig(**{"bets_to_simulate": 100, **data})
+    start = Decimal(config.starting_balance)
+    cap = Decimal(config.loss_cap)
+    count = config.bets_to_simulate
+    seed = config.seed
+    if engine_class is not None:
+        raise ValueError("Alternative engines are disabled")
     rng = random.Random(seed)
     balance = peak = start
     stake = Decimal(1)
@@ -26,6 +25,8 @@ def run_simulation_internal(data, engine_class=None):
     curve = [{"time": 0, "value": str(start)}]
     reason = "event_limit"
     for i in range(count):
+        if checkpoint is not None:
+            checkpoint(i)
         blocked = stop_reason(balance, start, cap, peak, i)
         if blocked:
             reason = blocked
@@ -38,13 +39,13 @@ def run_simulation_internal(data, engine_class=None):
         losses += int(not won)
         peak = max(peak, balance)
         worst = max(worst, peak - balance)
-        if (i + 1) % 100 == 0:
-            curve.append({"time": i + 1, "value": str(balance)})
+        # Retain the actual bounded event ledger for independent audit.
+        curve.append({"time": i + 1, "value": str(balance)})
         if balance <= start - cap:
             reason = "capital_loss_limit"
             break
-    if curve[-1]["time"] != wins + losses:
-        curve.append({"time": wins + losses, "value": str(balance)})
+    if checkpoint is not None:
+        checkpoint(wins + losses)
     return {"mode": "synthetic_offline", "unit": "VU", "seed": seed,
             "starting_balance": str(start), "final_balance": str(balance),
             "wins": wins, "losses": losses, "peak_balance": str(peak),

@@ -13,16 +13,169 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
-      - run: python -m compileall -q core the_gork_v2.py
+      - run: python -m compileall -q core stake_api the_gork_v2.py gork_state.py
+      - run: python -m pip install ruff==0.11.13
+      - run: ruff check --select E9,F63,F7,F82 core stake_api the_gork_v2.py gork_state.py
+      - run: node --check static/js/offline.js && node tests/verified_chart_test.js
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {profile: desktop-chromium, engine: chromium}
+          - {profile: desktop-firefox, engine: firefox}
+          - {profile: desktop-webkit, engine: webkit}
+          - {profile: android, engine: chromium}
+          - {profile: iphone, engine: webkit}
+          - {profile: tablet, engine: chromium}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt playwright==1.51.0
-      - run: python -m playwright install --with-deps chromium webkit
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
       - run: node --check static/js/offline.js
       - run: PYTHONPATH=. python tests/browser_smoke.py
+        env:
+          GORK_BROWSER_PROFILE: ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-evidence-${{ matrix.profile }}
+          path: browser-evidence/
+          if-no-files-found: warn
+  security-performance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pip-audit
+      - run: pip-audit -r requirements.txt
+      - name: Bounded fixed RNG benchmarks
+        run: |
+          set -o pipefail
+          for events in 10000 100000 1000000; do
+            python -m core.research_benchmark --events "$events" | tee "benchmark-$events.json"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixed-rng-benchmarks
+          path: benchmark-*.json
+          if-no-files-found: error
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt coverage
+      - run: coverage run --branch --source=core,stake_api,the_gork_v2,gork_state -m unittest discover -s tests
+      - name: Enforce overall and independent core coverage
+        run: |
+          status=0
+          coverage report --show-missing --fail-under=90 || status=1
+          coverage report --include="core/*" --show-missing --fail-under=95 || status=1
+          exit "$status"
+      - name: Export branch coverage evidence
+        if: always()
+        run: coverage json -o coverage.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: branch-coverage
+          path: coverage.json
+          if-no-files-found: error
+  security-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install bandit==1.8.6 detect-secrets==1.5.0
+      - name: Scan tracked Python and current-tree secrets
+        run: |
+          mkdir -p security-evidence
+          python scripts/security_scan.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-scan-evidence
+          path: security-evidence/
+          if-no-files-found: error
+  operational-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9a6ef11963c01c22a9b8d7e6d94e54be7f4a68a9
+          path: rollback-baseline
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt waitress==3.0.2 pip-audit
+      - run: |
+          cat requirements.txt > /tmp/gork-runtime-requirements.txt
+          printf '\nwaitress==3.0.2\n' >> /tmp/gork-runtime-requirements.txt
+          pip-audit -r /tmp/gork-runtime-requirements.txt
+      - run: PYTHONPATH=. python scripts/operational_probe.py --previous rollback-baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: operational-probe-evidence
+          path: operational-evidence/
+          if-no-files-found: error
+  history-secret-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan reachable Git history with redaction
+        run: |
+          set -euo pipefail
+          mkdir -p history-security-evidence
+          raw=$(mktemp -d)
+          trap 'rm -rf "$raw"' EXIT
+          git rev-list --all --count > history-security-evidence/reachable-commits.txt
+          git log --all --format=%H > /dev/null
+          image=ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
+          docker pull "$image"
+          status=0
+          docker run --rm --network=none --user "$(id -u):$(id -g)" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            -v "$PWD:/repo:ro" -v "$raw:/out" -w /repo "$image" \
+            git --log-opts='--all --diff-merges=first-parent' --redact=100 --report-format=json --report-path=/out/report.json /repo \
+            > "$raw/scan.log" 2>&1 || status=$?
+          python scripts/materialize_history_blobs.py "$raw/snapshots"
+          blob_status=0
+          docker run --rm --network=none --user "$(id -u):$(id -g)" \
+            -v "$raw/snapshots:/snapshots:ro" -v "$raw:/out" "$image" \
+            dir --redact=100 --report-format=json --report-path=/out/blob-report.json /snapshots \
+            > "$raw/blob-scan.log" 2>&1 || blob_status=$?
+          python scripts/history_scan_evidence.py "$raw" "$status" "$blob_status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: history-security-evidence
+          path: history-security-evidence/
+          if-no-files-found: error

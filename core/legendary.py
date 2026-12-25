@@ -2,14 +2,14 @@
 from collections import Counter
 from statistics import mean, pvariance
 from math import sqrt
-from .simulator import run_simulation_internal
+from .research_contract import ResearchConfig
+from .research_service import execute
 from .risk_intelligence import diagnostics
 from .oracle import analyze
 
 def report():
     n = 100
-    runs = [run_simulation_internal(dict(starting_balance=100, loss_cap=10,
-             bets_to_simulate=1000, seed=i)) for i in range(n)]
+    runs = [execute(ResearchConfig(seed=i))["result"] for i in range(n)]
     losses = [100-float(r["final_balance"]) for r in runs]
     events = [r["wins"]+r["losses"] for r in runs]
     stops = Counter(r["stop_reason"] for r in runs)

@@ -2,7 +2,9 @@
 import argparse
 import hashlib
 import json
+import os
 import sqlite3
+import stat
 from contextlib import closing
 from pathlib import Path
 from .hpc_research import run
@@ -16,6 +18,28 @@ def digest(payload):
 class ResearchStore:
     def __init__(self, path):
         self.path = Path(path)
+        # New databases are private even under a permissive operator umask.
+        try:
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            # Existing databases may predate the private-file policy. Reject symlinks
+            # and nonregular targets, repair only files owned by this process user.
+            if self.path.is_symlink():
+                raise ValueError("Research database must not be a symlink")
+            fd = os.open(self.path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode):
+                    raise ValueError("Research database must be a regular file")
+                if os.name == "posix":
+                    if info.st_uid != os.geteuid():
+                        raise PermissionError("Research database owner mismatch")
+                    if info.st_mode & 0o077:
+                        os.fchmod(fd, 0o600)
+            finally:
+                os.close(fd)
+        else:
+            os.close(fd)
         with closing(self.connect()) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS rng_experiments (
                 id TEXT PRIMARY KEY, payload TEXT NOT NULL,
